@@ -15,7 +15,7 @@
   "dependencies": {
     "lil-gui": "^0.21.0",
     "stats.js": "^0.17.0",
-    "three": "^0.185.1"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/stats": "^0.16.30",
