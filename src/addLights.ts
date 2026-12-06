@@ -1,5 +1,5 @@
-import { AmbientLight, PointLight, PointLightHelper } from 'three'
-import { getGui } from './getGui'
+import { AmbientLight, PointLight, PointLightHelper } from 'three';
+import { getGui } from './getGui';
 import { getScene } from './getScene';
 
 export function addLights() {
@@ -22,7 +22,7 @@ export function addLights() {
     lightsFolder.add(pointLight, 'visible').name('Point Light');
 
     const pointLightHelper = new PointLightHelper(pointLight, 0.25, 'orange');
-    // pointLightHelper.visible = false;
+    pointLightHelper.visible = false;
     lightsFolder.add(pointLightHelper, 'visible').name('Point Light Helper');
 
     const scene = getScene();

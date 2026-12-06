@@ -1,25 +1,24 @@
-import {
-  BoxGeometry,
-  Mesh,
-  Timer,
-  MeshLambertMaterial,
-  PCFSoftShadowMap,
-  WebGLRenderer,
-} from 'three';
+import { Color, Group, PCFShadowMap, Timer, WebGLRenderer } from 'three';
 import Stats from 'stats.js';
 import './style.css';
 import { addLights } from './addLights';
 import { addHelpers } from './addHelpers';
+import { config } from './config';
 import { getScene } from './getScene';
 import { ProjectCamera } from './ProjectCamera';
+import { addWorldDevGui } from './world/devGui';
+import { generateWorld } from './world/generateWorld';
+import { disposeWorldGroup, renderWorld } from './world/renderWorld';
+import { setWorld } from './world/worldStore';
 
 const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
 const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = PCFSoftShadowMap;
+renderer.shadowMap.type = PCFShadowMap;
 const scene = getScene();
+scene.background = new Color(config.visual.background);
 
 /*
 -- Example Usage --
@@ -33,19 +32,29 @@ cheese.then((gltf) => scene.add(gltf.scene)).catch(console.error);
 
 addLights();
 
-// Dummy Object
-// TODO remove this object
-scene.add(
-  new Mesh(
-    new BoxGeometry(1, 1, 1),
-    new MeshLambertMaterial({ color: 'white' }),
-  ),
-);
-
 const camera = new ProjectCamera(canvas);
 scene.add(camera.instance);
 
 addHelpers();
+
+// ===== 🏘️ WORLD =====
+let worldRoot: Group | null = null;
+
+function rebuildWorld(seed: number) {
+    if (worldRoot) {
+        scene.remove(worldRoot);
+        disposeWorldGroup(worldRoot);
+    }
+
+    const world = generateWorld(seed);
+    worldRoot = renderWorld(world);
+    scene.add(worldRoot);
+    setWorld(world);
+    console.info(`[world] seed ${world.seed} — gate`, world.gate, 'stable', world.stable);
+}
+
+rebuildWorld(config.seed);
+addWorldDevGui(rebuildWorld);
 
 // ===== 📈 STATS & CLOCK =====
 const stats = new Stats();
@@ -55,18 +64,15 @@ const timer = new Timer();
 timer.connect(document);
 
 function tick(timestamp: number) {
-  requestAnimationFrame(tick);
+    requestAnimationFrame(tick);
 
-  stats.begin();
+    stats.begin();
 
-  timer.update(timestamp);
-  const delta = timer.getDelta();
-  console.log('delta', delta);
+    timer.update(timestamp);
+    camera.tick(renderer);
 
-  camera.tick(renderer);
-
-  renderer.render(scene, camera.instance);
-  stats.end();
+    renderer.render(scene, camera.instance);
+    stats.end();
 }
 
 tick(0);
