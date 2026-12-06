@@ -1,39 +1,73 @@
-# plan.md - Starlight & Manger Initial Setup
+# PLAN.md — Starlight & Manger
+
+Project-wide notes only. Work steps live in `steps/*.md`; read only the step being worked on.
 
 ## Game Overview
-- **Description:** A cozy, isometric 2.5D puzzle-builder game where players clear snow/brambles, lay paths, and place lanterns to guide travelers safely to the manger.
-- **Theme:** Christian origins of Christmas—emphasizing hospitality, guiding light, and humble gathering.
-- **Aesthetics:** Warm, inviting glow contrasting with a cold winter night. Stylized low-poly 3D assets with simple, toy-like figures.
-- **Objective:** Complete quiet, peaceful assembly tasks (similar to LEGOs) to build out the scene. Zero-stress, non-competitive progression.
 
----
+- **Description:** Cozy, isometric 2.5D puzzle-builder. Clear snow/brambles, lay lantern light, guide travelers to the manger.
+- **Theme:** Christian origins of Christmas — hospitality, guiding light, humble gathering.
+- **Aesthetic:** Warm glow against cold winter night; stylized low-poly, toy-like figures.
+- **Objective:** Quiet assembly-style task completion. Zero-stress, non-competitive.
+- **Concept art:** `src/models/concepts/town.jpg`, `player-avatar.jpg`, `shepherd-model.jpg`.
 
-## Confirmed Decisions
+## Tech Stack (confirmed)
 
-### Tech Stack & Rendering
-- **Engine:** Three.js with `OrthographicCamera` for isometric 2.5D view.
-- **Assets:** Low-poly 3D models. Figures styled as simple, toy-like forms for fast custom modeling.
+- Existing Three.js (r187) + Vite + TypeScript starter. Package manager: **pnpm**. Lint/fmt: **oxlint/oxfmt must pass**. TS strict; prefer function declarations (AGENTS.md).
+- **OrthographicCamera**, fixed isometric angle. Controls: **zoom only** (wheel + pinch), no rotate/pan.
+- **Screen-size dependent initial zoom** (small screens start zoomed in). Breakpoint values tuned in step 02.
+- **Lighting:** emissive materials + `UnrealBloomPass` postprocessing; one directional moonlight + ambient fill. No dynamic per-lamp point lights.
+- **Materials:** vertex colors on all models. No textures, no UV work.
+- **Assets:** GLTF via `GLTFLoader` + `getLoadingManager` (stub already in `src/main.ts`).
+- Dev tooling already wired: `stats.js`, `lil-gui` (dev-only tuning UI).
+- Cleanup debt: remove `console.log('delta', ...)` and dummy box in `src/main.ts` (steps 01/02).
 
-### Gameplay & Mechanics
-- **Progression / Win Condition:** Task completion loop (assembly/building feel). Peaceful, zero-stress, non-competitive.
-- **Input & Controls:** Mouse wheel + pinch-to-zoom; tap/click for tile interaction.
+## World Generation (confirmed)
 
-### Viewport & Responsive Design
-- **Zoom Logic:** Screen-size dependent initial zoom (smaller screens start zoomed in; larger screens show wider viewport).
+- **Full-map WFC** (Carcassonne-style tile constraints), **11×11 grid**.
+- **6–8 unique tile types.** Gate→manger walkability guaranteed **inherently by tile socket constraints** — no post-generation repair pass.
+- Exactly-one constraints needed for stable/manger tile and town-gate tile (exact tile enumeration + socket spec: step 01).
+- **Fixed seed by default**; seed and every tunable live in **one config module** (`src/config.ts`), exposed via lil-gui in dev builds.
 
----
+## Gameplay (confirmed)
 
-## Pending Decisions
+- **Player = villager avatar** (concept: `player-avatar.jpg` — bearded innkeeper, welcoming gesture). All humans share simple toy-like arm movements.
+- **Movement:** click-to-move anywhere on the map (grid pathfinding); deep-snow (off-road) tiles slow the walk.
+- **Tasks:** clicking a distant task object auto-paths the villager adjacent, then performs it. **Single click completes** a task.
+- **Counts (config):** ≈10 snow piles (road + field tiles), ≈8 bramble patches (off-road only), ≈8 lamps (along roads).
+- **Completion order:** player's choice — dev "phases" are build milestones, not gameplay gates.
+- **Win → finale (MVP):** auto-walk cutscene. Mary, Joseph & donkey spawn at town gate and walk the cleared, lamp-lit path to the manger; star brightens; camera drifts toward stable; finale banner. Full cutscene is **in MVP scope**.
+- **Sheep (Phase 2, only if time permits):** ≈6 sheep near brambles/snow; found sheep **follow-the-leader** behind the villager. Sheep are **required-when-present**: if sheep are in the shipped build, all must be found before the finale triggers.
 
-### Technical Implementation
-- **Tile Placement Logic:** Grid layout rules, adjacency restrictions, and placement validation mechanics TBD.
-- **Lighting Pipeline:** Performance/mobile balance TBD (baked lightmaps vs. dynamic point lights vs. low-cost shader setups).
+## UI & Copy
 
-### Asset & Art Pipeline
-- **AI-to-3D Workflow:** Final toolchain TBD (AI concept generation -> AI 3D mesh generation -> low-poly optimization).
+- Full framing: title card, finale banner + scripture verse, credits.
+- **CONSTRAINT: no copy written without the user.** All text slots ship as visibly marked `TODO(copy)` until user-approved.
 
---h
+## Asset Pipeline
 
-## Plan Style
+- AI concept → AI mesh generation → **human review checkpoints** → light optimization → vertex-color bake → GLTF into `/public/models`.
+- Modeling skills/agents will be imported later; until then, gameplay ships on placeholder primitive meshes. **Shipping with placeholder art is acceptable** if the pipeline lags (gameplay first, art swaps until they land).
+- Open: AI mesh tool choice (Meshy/Tripo/etc.); poly budget (proposal: props ≤2k tris, figures ≤1k); file naming conventions; full prop list (trees, fences per town.jpg).
 
-gather project-wide notes and guidance to main file, and split work steps into separate files to prevent unrelated steps from reading irrelevant context.
+## Audio (roadmap)
+
+1. MVP silent → 2. minimal SFX (click, lamp chime, sheep bleat) → 3. ambient wind loop + finale carol.
+   Sourcing/license: open.
+
+## Ship Target
+
+- **Before Christmas 2026.** Desktop + mobile both usable; mobile perf is a check, not the priority (≥30fps mobile, 60fps desktop).
+- Deploy: Firebase Hosting (`.firebaserc`/`firebase.json` exist).
+
+## Step Order
+
+1 → 2 → 3 → 4 → 5 (core chain) · 6 runs in parallel, swapping placeholders into 1–5 · 7 after 4+5 · 8 optional, last.
+
+## Open Items
+
+- ~~Exact tileset enumeration + socket definitions~~ — resolved in step 01, see `docs/plan/steps/01-world-wfc.md`.
+- Initial-zoom breakpoint values (step 02).
+- AI mesh tool choice, poly budget, prop list (step 06).
+- Audio sourcing + license (step 07).
+- Every string of UI copy (user co-authors, step 04/05).
+- Sheep spawn rule detail (step 08, only if built).
