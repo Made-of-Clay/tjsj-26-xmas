@@ -6,7 +6,6 @@ import {
     Mesh,
     MeshLambertMaterial,
     Object3D,
-    PlaneGeometry,
 } from 'three';
 import { cellToWorld } from './grid';
 import { hashCell } from './rng';
@@ -66,7 +65,7 @@ function collectProps(world: WorldGrid): { pines: Placement[]; mounds: Placement
             scale: 0.8 + hashCell(cell.x, cell.z, 6) * 0.45,
         };
 
-        if (roll < 0.18) pines.push(placement);
+        if (roll < 0.24) pines.push(placement);
         else mounds.push(placement);
     }
 
@@ -96,18 +95,9 @@ export function renderWorld(world: WorldGrid): Group {
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.userData.cell = { x: cell.x, z: cell.z };
+        mesh.userData.pickable = true;
         group.add(mesh);
     }
-
-    const ground = new Mesh(
-        new PlaneGeometry(world.size * 4, world.size * 4),
-        new MeshLambertMaterial({ color: '#151f31' }),
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.125;
-    ground.receiveShadow = true;
-    ground.name = 'ground';
-    group.add(ground);
 
     const { pines, mounds } = collectProps(world);
     addInstances(group, makePineGeometry(), propMaterial, pines);

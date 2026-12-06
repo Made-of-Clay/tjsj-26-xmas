@@ -45,7 +45,7 @@ Goal: generate an 11×11 town via WFC from a 6–8 tile prototype set, rendered 
 ### Connectivity and placement (before WFC)
 
 1. Gate: random non-corner rim cell; its road edge is the outward side.
-2. Stable: random interior cell ≥2 cells from the rim and ≥6 Manhattan from the gate.
+2. Stable: random interior cell ≥2 cells from the rim and ≥11 Manhattan from the gate, so the road tree stretches across the map.
 3. Grow a thick, self-avoiding road trunk gate→stable; add bounded side lanes (attempts/length capped in config) ending in lane-end houses.
 4. Pin every committed cell (road tile masks, lane house, stable, gate) as its single variant, then let WFC fill the remaining field/house cells.
 5. Trunk is re-derived with `findRoadPath` after assembly and stored on the grid; a map that fails is retried with a derived seed (max 60 attempts).
@@ -66,13 +66,16 @@ Uniqueness of gate and stable is by construction, not a constraint in the solver
 ### Rendering (placeholder)
 
 - Vertex colors only, one shared `MeshLambertMaterial` per group, geometry cached per variant/shade key, one merged mesh per cell.
-- Props: instanced pines and snow mounds on ~34% of field cells, placed from the cell hash (stable across frames).
+- Props: instanced pines and snow mounds on ~34% of field cells (pines ~24%, mounds ~10%), placed from the cell hash (stable across frames). Pines are sized to stand just above a house roof so clusters read from the default camera.
+- Landmarks read at a glance: the stable is an open timber shelter with a hay floor, warm manger and guiding star above the straw roof; the gate has stone pillars, caps, two lanterns per pillar and a wider arch. Both carry a snow ridge cap, as do house roofs.
+- Lighting is one cool directional moonlight plus a cool ambient fill (config-driven, shadow frustum ±9). The old template point light and the large ground plane are gone, so there is no hotspot and no oversized board shadow; tile meshes still cast and receive shadows.
 - Camera is a temporary perspective nudge only; the isometric orthographic camera is step 02.
 
 ## Verification
 
-- Headless 300-seed run (`validateSeeds`, also exposed as the dev-GUI "✅ validate seeds" button): 0 failures. Road cells 9–36 (p50 29), houses 4–24 (p50 14), trunk 7–28 nodes, `road-cross` 0–4.
-- Render smoke test (headless Chromium, fixed seed 20261224): no console errors; sampling projected cell centres shows warm road surfaces on every road variant and cool snow on field cells; gate `(10,7)` and stable `(7,4)` both visible.
+- Headless 300-seed run (`validateSeeds`, also exposed as the dev-GUI "✅ validate seeds" button), seeds 20261224–20261323: 0 failures. Road cells 19–36 (p50 35), houses 5–27 (p50 17), trunk 12–28 nodes (p50 14), `road-cross` 0–3 (p50 0), gate→stable Manhattan distance 11–15 (p50 11).
+- Default seed 20261228 places gate `(4,0)` and stable `(8,7)` with a road path between them; the town spans rows 0–10 and columns 1–10 and uses all four quadrants `[11,8,11,17]`, so no quadrant is empty.
+- Render smoke test (headless Chromium, seed 20261228): no console errors; sampling projected cell centres shows warm road surfaces on every road variant and cool snow on field cells; gate and stable are both in frame and their crops differ from house crops in hue and brightness (gate peak ~171 luminance, stable ~177).
 - `pnpm lint`, `pnpm fmt:check` and `pnpm exec tsc --noEmit` pass.
 
 ## Done when

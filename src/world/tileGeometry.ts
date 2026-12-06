@@ -6,6 +6,7 @@ import {
     ConeGeometry,
     CylinderGeometry,
     IcosahedronGeometry,
+    OctahedronGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hashCell } from './rng';
@@ -17,10 +18,18 @@ const PALETTE = {
     roadLight: '#97897c',
     wall: ['#8d7b6a', '#82705f', '#97836f'],
     roof: '#8f4348',
+    roofSnow: '#eef4ff',
+    stableWood: '#6f4b2e',
+    stableWoodLight: '#8a613c',
+    stableRoof: '#b98a4e',
+    hay: '#d9a441',
+    star: '#ffe0a0',
     stone: '#7f8899',
     window: '#ffd08a',
     door: '#4a3527',
     gatePost: '#5c4433',
+    gateStone: '#8d9bb0',
+    gateStoneLight: '#a9b6c8',
     pine: '#2f4a3c',
     trunk: '#4b3a2a',
     mound: '#e8f0fb',
@@ -170,6 +179,10 @@ function houseTile(
     roof.translate(0, 0.46, 0);
     parts.push(colorize(roof, PALETTE.roof, 0.04));
 
+    const snowCap = new BoxGeometry(paired ? 1.04 : 1.02, 0.035, 0.1);
+    snowCap.translate(0, 0.775, 0);
+    parts.push(colorize(snowCap, PALETTE.roofSnow, 0.02));
+
     const chimney = new BoxGeometry(0.1, 0.24, 0.1);
     chimney.translate(0.24, 0.62, -0.12);
     parts.push(colorize(chimney, PALETTE.stone, 0.05));
@@ -198,21 +211,51 @@ function stableTile(roads: EdgeMask, shade: number): BufferGeometry {
     const parts: BufferGeometry[] = [];
     const dir = maskDirs(roads)[0] ?? 2;
 
-    const body = new BoxGeometry(0.9, 0.5, 0.9);
-    body.translate(0, 0.25, 0);
-    parts.push(colorize(body, PALETTE.wall[shade % PALETTE.wall.length], 0.05, shade + 9));
+    // Open timber shelter with a warm manger inside, so it cannot be mistaken for a house.
+    const floor = new BoxGeometry(0.9, 0.06, 0.9);
+    floor.translate(0, 0.03, 0);
+    parts.push(colorize(floor, PALETTE.hay, 0.06, shade + 9));
 
-    const roof = gablePrism(0.98, 1.0, 0.32);
-    roof.translate(0, 0.5, 0);
-    parts.push(colorize(roof, PALETTE.roof, 0.04));
+    const backWall = new BoxGeometry(0.9, 0.44, 0.08);
+    backWall.translate(0, 0.28, -0.41);
+    parts.push(colorize(backWall, PALETTE.stableWood, 0.05, shade + 10));
 
-    const door = new BoxGeometry(0.42, 0.36, 0.03);
-    door.translate(0, 0.18, 0.45);
-    parts.push(colorize(door, PALETTE.door));
+    for (const side of [-1, 1]) {
+        const sideWall = new BoxGeometry(0.08, 0.44, 0.9);
+        sideWall.translate(side * 0.41, 0.28, 0);
+        parts.push(colorize(sideWall, PALETTE.stableWoodLight, 0.05, shade + 11));
+    }
 
-    const window = new BoxGeometry(0.14, 0.14, 0.03);
-    window.translate(-0.28, 0.34, 0.45);
-    parts.push(colorize(window, PALETTE.window));
+    const opening = new BoxGeometry(0.34, 0.22, 0.02);
+    opening.translate(0, 0.25, -0.365);
+    parts.push(colorize(opening, PALETTE.window, 0.02, shade + 12));
+
+    for (const side of [-1, 1]) {
+        const post = new BoxGeometry(0.08, 0.52, 0.08);
+        post.translate(side * 0.41, 0.3, 0.41);
+        parts.push(colorize(post, PALETTE.stableWood, 0.05, shade + 13));
+    }
+
+    const lintel = new BoxGeometry(0.9, 0.08, 0.08);
+    lintel.translate(0, 0.52, 0.41);
+    parts.push(colorize(lintel, PALETTE.stableWoodLight, 0.04, shade + 14));
+
+    const crib = new BoxGeometry(0.3, 0.1, 0.2);
+    crib.translate(0, 0.11, 0.05);
+    parts.push(colorize(crib, PALETTE.stableWoodLight, 0.05, shade + 15));
+
+    const roof = gablePrism(0.98, 1.0, 0.3);
+    roof.translate(0, 0.56, 0);
+    parts.push(colorize(roof, PALETTE.stableRoof, 0.05, shade + 16));
+
+    const snowCap = new BoxGeometry(1.02, 0.04, 0.12);
+    snowCap.translate(0, 0.875, 0);
+    parts.push(colorize(snowCap, PALETTE.roofSnow, 0.02, shade + 17));
+
+    // The guiding star sits just above the roof so the manger reads at a glance.
+    const star = new OctahedronGeometry(0.085, 0);
+    star.translate(0, 0.99, 0);
+    parts.push(colorize(star, PALETTE.star, 0.03, shade + 18));
 
     const merged = mergeParts(parts);
     merged.rotateY(yawForDir(dir));
@@ -225,18 +268,36 @@ function gateTile(roads: EdgeMask): BufferGeometry {
     const outward = (inward + 2) % 4;
 
     for (const side of [-1, 1]) {
-        const post = new BoxGeometry(0.12, 0.74, 0.12);
-        post.translate(side * 0.34, 0.37, 0.4);
-        parts.push(colorize(post, PALETTE.gatePost, 0.05));
+        const base = new BoxGeometry(0.2, 0.08, 0.2);
+        base.translate(side * 0.4, 0.04, 0.4);
+        parts.push(colorize(base, PALETTE.gateStoneLight, 0.04));
+
+        const post = new BoxGeometry(0.14, 0.72, 0.14);
+        post.translate(side * 0.4, 0.41, 0.4);
+        parts.push(colorize(post, PALETTE.gateStone, 0.05));
+
+        const cap = new BoxGeometry(0.2, 0.06, 0.2);
+        cap.translate(side * 0.4, 0.8, 0.4);
+        parts.push(colorize(cap, PALETTE.gateStoneLight, 0.03));
+
+        for (const z of [0.32, 0.48]) {
+            const lantern = new BoxGeometry(0.06, 0.08, 0.05);
+            lantern.translate(side * 0.4, 0.64, z);
+            parts.push(colorize(lantern, PALETTE.window));
+        }
     }
 
-    const lintel = new BoxGeometry(0.92, 0.12, 0.16);
-    lintel.translate(0, 0.74, 0.4);
+    const lintel = new BoxGeometry(1.02, 0.1, 0.18);
+    lintel.translate(0, 0.88, 0.4);
     parts.push(colorize(lintel, PALETTE.gatePost, 0.04));
 
-    const roof = gablePrism(1.0, 0.34, 0.16);
-    roof.translate(0, 0.8, 0.4);
-    parts.push(colorize(roof, PALETTE.roof, 0.03));
+    const roof = gablePrism(1.06, 0.4, 0.14);
+    roof.translate(0, 0.93, 0.4);
+    parts.push(colorize(roof, PALETTE.gateStone, 0.03));
+
+    const snowCap = new BoxGeometry(1.08, 0.035, 0.1);
+    snowCap.translate(0, 1.085, 0.4);
+    parts.push(colorize(snowCap, PALETTE.roofSnow, 0.02));
 
     const merged = mergeParts(parts);
     merged.rotateY(yawForDir(outward));
@@ -245,9 +306,9 @@ function gateTile(roads: EdgeMask): BufferGeometry {
 
 function pineGeometry(): BufferGeometry {
     const parts = [
-        colorize(new CylinderGeometry(0.035, 0.05, 0.22, 5).translate(0, 0.11, 0), PALETTE.trunk),
-        colorize(new ConeGeometry(0.22, 0.42, 6).translate(0, 0.34, 0), PALETTE.pine),
-        colorize(new ConeGeometry(0.16, 0.34, 6).translate(0, 0.56, 0), PALETTE.pine),
+        colorize(new CylinderGeometry(0.04, 0.055, 0.24, 5).translate(0, 0.12, 0), PALETTE.trunk),
+        colorize(new ConeGeometry(0.27, 0.5, 6).translate(0, 0.4, 0), PALETTE.pine),
+        colorize(new ConeGeometry(0.19, 0.4, 6).translate(0, 0.68, 0), PALETTE.pine),
     ];
     return mergeParts(parts);
 }
