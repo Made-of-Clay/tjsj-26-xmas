@@ -1,0 +1,109 @@
+import {
+    BufferGeometry,
+    Group,
+    Material,
+    Mesh,
+    MeshBasicMaterial,
+    PlaneGeometry,
+    RingGeometry,
+} from 'three';
+import { config } from '../config';
+import type { Vec2 } from '../world/types';
+
+interface Marker {
+    group: Group;
+    ring: MeshBasicMaterial;
+    tint: MeshBasicMaterial;
+}
+
+function makeMarker(color: string, ringOpacity: number, tintOpacity: number): Marker {
+    const ring = new MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: ringOpacity,
+        depthWrite: false,
+        toneMapped: false,
+    });
+    const tint = new MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: tintOpacity,
+        depthWrite: false,
+        toneMapped: false,
+    });
+
+    const group = new Group();
+    const fill = new Mesh(new PlaneGeometry(0.84, 0.84), tint);
+    fill.rotation.x = -Math.PI / 2;
+    fill.position.y = 0.001;
+    fill.renderOrder = 4;
+
+    const outline = new Mesh(new RingGeometry(0.33, 0.44, 32), ring);
+    outline.rotation.x = -Math.PI / 2;
+    outline.position.y = 0.002;
+    outline.renderOrder = 5;
+
+    group.add(fill, outline);
+    group.visible = false;
+    return { group, ring, tint };
+}
+
+/** Soft ring + tint on the hovered tile, plus a fading flash for taps. */
+export class TileHighlight {
+    readonly root = new Group();
+    #hover: Marker;
+    #flash: Marker;
+    #flashStarted = 0;
+
+    constructor() {
+        this.#hover = makeMarker('#ffe9c4', 0.55, 0.1);
+        this.#flash = makeMarker('#ffd08a', 0.85, 0.18);
+        this.#hover.group.name = 'tile-highlight-hover';
+        this.#flash.group.name = 'tile-highlight-flash';
+        this.root.name = 'tile-highlight';
+        this.root.add(this.#hover.group, this.#flash.group);
+    }
+
+    setHover(spot: Vec2 | null): void {
+        if (!spot) {
+            this.#hover.group.visible = false;
+            return;
+        }
+        this.#hover.group.position.set(spot.x, 0.05, spot.z);
+        this.#hover.group.visible = true;
+    }
+
+    flash(spot: Vec2): void {
+        this.#flash.group.position.set(spot.x, 0.052, spot.z);
+        this.#flash.group.visible = true;
+        this.#flash.ring.opacity = 0.85;
+        this.#flash.tint.opacity = 0.18;
+        this.#flashStarted = performance.now();
+    }
+
+    update(now: number): void {
+        if (!this.#flash.group.visible) return;
+        const progress = Math.min(1, (now - this.#flashStarted) / config.input.tapFlashMs);
+        const fade = 1 - progress;
+        this.#flash.ring.opacity = 0.85 * fade;
+        this.#flash.tint.opacity = 0.18 * fade;
+        if (progress >= 1) this.#flash.group.visible = false;
+    }
+
+    dispose(): void {
+        const geometries = new Set<BufferGeometry>();
+        const materials = new Set<Material>();
+        this.root.traverse((object) => {
+            if (!(object instanceof Mesh)) return;
+            geometries.add(object.geometry);
+            const material = object.material;
+            if (Array.isArray(material)) {
+                for (const entry of material) materials.add(entry);
+            } else {
+                materials.add(material);
+            }
+        });
+        for (const geometry of geometries) geometry.dispose();
+        for (const material of materials) material.dispose();
+    }
+}
