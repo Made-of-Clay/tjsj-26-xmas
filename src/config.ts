@@ -36,10 +36,30 @@ export interface GameConfig {
     camera: {
         minZoom: number;
         maxZoom: number;
-        zoomSpeed: number;
-        compactBreakpoint: number;
-        compactInitialZoom: number;
-        defaultInitialZoom: number;
+        /** Exponential wheel/trackpad zoom rate. */
+        wheelZoomSpeed: number;
+        /** World units spanned by the smaller viewport dimension at zoom 1. */
+        baseViewSpan: number;
+        /** Fixed isometric view direction. */
+        elevationDeg: number;
+        azimuthDeg: number;
+        distance: number;
+        near: number;
+        far: number;
+        /**
+         * Initial zoom by the smaller viewport dimension (CSS px).
+         * The first entry whose maxViewport covers it wins; larger screens
+         * therefore start with a wider view than phones.
+         */
+        initialZoomByViewport: Array<{ maxViewport: number; zoom: number }>;
+    };
+    input: {
+        /** Pointer travel (CSS px) still treated as a tap. */
+        tapSlopPx: number;
+        /** Maximum press duration (ms) still treated as a tap. */
+        tapMaxMs: number;
+        /** How long the tap highlight lingers after a tap. */
+        tapFlashMs: number;
     };
     tasks: {
         snowPiles: number;
@@ -93,12 +113,26 @@ export const config: GameConfig = {
         snowCost: 3,
     },
     camera: {
-        minZoom: 0.6,
-        maxZoom: 2.5,
-        zoomSpeed: 0.0015,
-        compactBreakpoint: 720,
-        compactInitialZoom: 0.8,
-        defaultInitialZoom: 1,
+        minZoom: 0.7,
+        maxZoom: 2.6,
+        wheelZoomSpeed: 0.0015,
+        baseViewSpan: 11.6,
+        elevationDeg: 35.264,
+        azimuthDeg: 45,
+        distance: 40,
+        near: 0.1,
+        far: 200,
+        initialZoomByViewport: [
+            { maxViewport: 480, zoom: 1.15 },
+            { maxViewport: 720, zoom: 1.08 },
+            { maxViewport: 1100, zoom: 1 },
+            { maxViewport: Number.POSITIVE_INFINITY, zoom: 0.94 },
+        ],
+    },
+    input: {
+        tapSlopPx: 10,
+        tapMaxMs: 650,
+        tapFlashMs: 420,
     },
     tasks: {
         snowPiles: 10,

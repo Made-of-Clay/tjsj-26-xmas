@@ -1,31 +1,85 @@
-import { PerspectiveCamera, WebGLRenderer } from 'three';
-import { OrbitControls } from 'three/examples/jsm/Addons.js';
+import { OrthographicCamera, WebGLRenderer } from 'three';
+import { config } from './config';
 import { resizeRendererToDisplaySize } from './helpers/responsiveness';
 
+const DEG = Math.PI / 180;
+
+function clampZoom(zoom: number): number {
+    return Math.min(config.camera.maxZoom, Math.max(config.camera.minZoom, zoom));
+}
+
+function initialZoom(width: number, height: number): number {
+    const minViewport = Math.min(width, height);
+    for (const step of config.camera.initialZoomByViewport) {
+        if (minViewport <= step.maxViewport) return clampZoom(step.zoom);
+    }
+    return clampZoom(config.camera.initialZoomByViewport.at(-1)?.zoom ?? 1);
+}
+
+/**
+ * Fixed-angle isometric camera. Zoom only: no rotate, no pan.
+ * The frustum guarantees the smaller viewport dimension spans
+ * `config.camera.baseViewSpan` world units at zoom 1.
+ */
 export class ProjectCamera {
-    instance: PerspectiveCamera;
+    instance: OrthographicCamera;
     #canvas: HTMLCanvasElement;
-    #cameraControls: OrbitControls;
+    #zoom: number;
 
     constructor(canvas: HTMLCanvasElement) {
         this.#canvas = canvas;
-        this.instance = new PerspectiveCamera(
-            75,
-            canvas.clientWidth / canvas.clientHeight,
-            0.1,
-            1000,
+
+        const { elevationDeg, azimuthDeg, distance, near, far } = config.camera;
+        const elevation = elevationDeg * DEG;
+        const azimuth = azimuthDeg * DEG;
+        const horizontal = Math.cos(elevation) * distance;
+
+        this.instance = new OrthographicCamera(-1, 1, 1, -1, near, far);
+        this.instance.position.set(
+            Math.sin(azimuth) * horizontal,
+            Math.sin(elevation) * distance,
+            Math.cos(azimuth) * horizontal,
         );
-        this.instance.position.set(6, 7.5, 7);
-        this.#cameraControls = new OrbitControls(this.instance, canvas);
-        this.#cameraControls.enableDamping = true;
+        this.instance.lookAt(0, 0, 0);
+
+        this.#zoom = initialZoom(canvas.clientWidth, canvas.clientHeight);
+        this.resize(canvas.clientWidth, canvas.clientHeight);
     }
 
-    tick(renderer: WebGLRenderer) {
-        if (resizeRendererToDisplaySize(renderer)) {
-            this.instance.aspect = this.#canvas.clientWidth / this.#canvas.clientHeight;
-            this.instance.updateProjectionMatrix();
-        }
+    get zoom(): number {
+        return this.#zoom;
+    }
 
-        this.#cameraControls.update();
+    setZoom(zoom: number): void {
+        const next = clampZoom(zoom);
+        if (next === this.#zoom) return;
+        this.#zoom = next;
+        this.instance.zoom = next;
+        this.instance.updateProjectionMatrix();
+    }
+
+    zoomBy(factor: number): void {
+        if (!Number.isFinite(factor) || factor <= 0) return;
+        this.setZoom(this.#zoom * factor);
+    }
+
+    resize(width: number, height: number): void {
+        const aspect = width / Math.max(1, height);
+        const span = config.camera.baseViewSpan;
+        const worldWidth = aspect >= 1 ? span * aspect : span;
+        const worldHeight = aspect >= 1 ? span : span / aspect;
+
+        this.instance.left = -worldWidth / 2;
+        this.instance.right = worldWidth / 2;
+        this.instance.top = worldHeight / 2;
+        this.instance.bottom = -worldHeight / 2;
+        this.instance.zoom = this.#zoom;
+        this.instance.updateProjectionMatrix();
+    }
+
+    tick(renderer: WebGLRenderer): void {
+        if (resizeRendererToDisplaySize(renderer)) {
+            this.resize(this.#canvas.clientWidth, this.#canvas.clientHeight);
+        }
     }
 }

@@ -6,6 +6,8 @@ import { addHelpers } from './addHelpers';
 import { config } from './config';
 import { getScene } from './getScene';
 import { ProjectCamera } from './ProjectCamera';
+import { setWorldInput } from './input/inputStore';
+import { WorldInput } from './input/WorldInput';
 import { addWorldDevGui } from './world/devGui';
 import { generateWorld } from './world/generateWorld';
 import { disposeWorldGroup, renderWorld } from './world/renderWorld';
@@ -37,6 +39,9 @@ scene.add(camera.instance);
 
 addHelpers();
 
+const input = new WorldInput(canvas, camera, scene);
+setWorldInput(input);
+
 // ===== 🏘️ WORLD =====
 let worldRoot: Group | null = null;
 
@@ -50,6 +55,7 @@ function rebuildWorld(seed: number) {
     worldRoot = renderWorld(world);
     scene.add(worldRoot);
     setWorld(world);
+    input.setWorldRoot(worldRoot);
     console.info(`[world] seed ${world.seed} — gate`, world.gate, 'stable', world.stable);
 }
 
@@ -70,6 +76,7 @@ function tick(timestamp: number) {
 
     timer.update(timestamp);
     camera.tick(renderer);
+    input.update();
 
     renderer.render(scene, camera.instance);
     stats.end();
