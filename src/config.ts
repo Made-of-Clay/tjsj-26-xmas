@@ -53,6 +53,17 @@ export interface GameConfig {
          */
         initialZoomByViewport: Array<{ maxViewport: number; zoom: number }>;
     };
+    lighting: {
+        ambientColor: string;
+        ambientIntensity: number;
+        moonColor: string;
+        moonIntensity: number;
+        /** Direction the moonlight comes from, aimed at the town centre. */
+        moonPosition: [number, number, number];
+        /** Half-size of the square shadow-camera frustum, in world units. */
+        shadowExtent: number;
+        shadowMapSize: number;
+    };
     input: {
         /** Pointer travel (CSS px) still treated as a tap. */
         tapSlopPx: number;
@@ -79,7 +90,7 @@ export interface GameConfig {
 }
 
 export const config: GameConfig = {
-    seed: 20261224,
+    seed: 20261228,
     world: {
         size: 11,
         tileSize: 1,
@@ -98,7 +109,7 @@ export const config: GameConfig = {
         },
     },
     road: {
-        minGateToStableDistance: 6,
+        minGateToStableDistance: 11,
         maxTrunkLength: 26,
         branchAttempts: 26,
         maxBranchLength: 4,
@@ -128,6 +139,15 @@ export const config: GameConfig = {
             { maxViewport: 1100, zoom: 1 },
             { maxViewport: Number.POSITIVE_INFINITY, zoom: 0.94 },
         ],
+    },
+    lighting: {
+        ambientColor: '#b8c8e0',
+        ambientIntensity: 0.6,
+        moonColor: '#f2f6ff',
+        moonIntensity: 1.6,
+        moonPosition: [-7, 13, 6],
+        shadowExtent: 9,
+        shadowMapSize: 2048,
     },
     input: {
         tapSlopPx: 10,

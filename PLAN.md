@@ -19,7 +19,7 @@ Project-wide notes only. Work steps live in `steps/*.md`; read only the step bei
 - **Materials:** vertex colors on all models. No textures, no UV work.
 - **Assets:** GLTF via `GLTFLoader` + `getLoadingManager` (stub already in `src/main.ts`).
 - Dev tooling already wired: `stats.js`, `lil-gui` (dev-only tuning UI).
-- Cleanup debt: remove `console.log('delta', ...)` and dummy box in `src/main.ts` (steps 01/02).
+- Cleanup debt: ~~remove `console.log('delta', ...)` and dummy box in `src/main.ts`~~ — done in steps 01/02.
 
 ## World Generation (confirmed)
 
@@ -66,7 +66,7 @@ Project-wide notes only. Work steps live in `steps/*.md`; read only the step bei
 ## Open Items
 
 - ~~Exact tileset enumeration + socket definitions~~ — resolved in step 01, see `docs/plan/steps/01-world-wfc.md`.
-- Initial-zoom breakpoint values (step 02).
+- ~~Initial-zoom breakpoint values~~ — resolved in step 02, see `docs/plan/steps/02-camera-input.md`.
 - AI mesh tool choice, poly budget, prop list (step 06).
 - Audio sourcing + license (step 07).
 - Every string of UI copy (user co-authors, step 04/05).

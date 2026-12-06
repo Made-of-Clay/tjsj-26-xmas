@@ -1,30 +1,39 @@
-import { AmbientLight, PointLight, PointLightHelper } from 'three';
+import { AmbientLight, DirectionalLight, DirectionalLightHelper } from 'three';
+import { config } from './config';
 import { getGui } from './getGui';
 import { getScene } from './getScene';
 
 export function addLights() {
     const gui = getGui();
     const lightsFolder = gui.addFolder('Lights');
+    const { ambientColor, ambientIntensity, moonColor, moonIntensity, moonPosition } =
+        config.lighting;
 
-    const ambientLight = new AmbientLight('white', 0.25);
+    const ambientLight = new AmbientLight(ambientColor, ambientIntensity);
+    lightsFolder.add(ambientLight, 'intensity', 0, 2, 0.05).name('Ambient Intensity');
 
-    lightsFolder.add(ambientLight, 'visible').name('Ambient Light');
+    const moonLight = new DirectionalLight(moonColor, moonIntensity);
+    moonLight.position.set(...moonPosition);
+    moonLight.target.position.set(0, 0, 0);
+    moonLight.castShadow = true;
+    moonLight.shadow.mapSize.set(config.lighting.shadowMapSize, config.lighting.shadowMapSize);
+    moonLight.shadow.camera.near = 0.5;
+    moonLight.shadow.camera.far = 45;
+    moonLight.shadow.camera.left = -config.lighting.shadowExtent;
+    moonLight.shadow.camera.right = config.lighting.shadowExtent;
+    moonLight.shadow.camera.top = config.lighting.shadowExtent;
+    moonLight.shadow.camera.bottom = -config.lighting.shadowExtent;
+    moonLight.shadow.bias = -0.0004;
+    moonLight.shadow.normalBias = 0.02;
+    moonLight.shadow.radius = 3;
 
-    const pointLight = new PointLight('white', 20, 100);
-    pointLight.position.set(2, 3, 2.25);
-    pointLight.castShadow = true;
-    pointLight.shadow.radius = 4;
-    pointLight.shadow.camera.near = 0.1;
-    pointLight.shadow.camera.far = 1000;
-    pointLight.shadow.mapSize.width = 2048;
-    pointLight.shadow.mapSize.height = 2048;
+    lightsFolder.add(moonLight, 'intensity', 0, 3, 0.05).name('Moon Intensity');
+    lightsFolder.add(moonLight, 'visible').name('Moon Light');
 
-    lightsFolder.add(pointLight, 'visible').name('Point Light');
-
-    const pointLightHelper = new PointLightHelper(pointLight, 0.25, 'orange');
-    pointLightHelper.visible = false;
-    lightsFolder.add(pointLightHelper, 'visible').name('Point Light Helper');
+    const moonHelper = new DirectionalLightHelper(moonLight, 3, 'orange');
+    moonHelper.visible = false;
+    lightsFolder.add(moonHelper, 'visible').name('Moon Helper');
 
     const scene = getScene();
-    scene.add(ambientLight, pointLight, pointLightHelper);
+    scene.add(ambientLight, moonLight, moonLight.target, moonHelper);
 }

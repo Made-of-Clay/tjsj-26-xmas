@@ -8,11 +8,14 @@ export function addWorldDevGui(onRegenerate: (seed: number) => void): void {
     const state = { seed: config.seed, count: 200 };
 
     const seedController = folder
-        .add(state, 'seed', 1, 2 ** 31 - 1, 1)
+        .add(state, 'seed')
         .name('seed')
         .onFinishChange((seed: number) => {
-            config.seed = seed;
-            onRegenerate(seed);
+            const next = Number.isFinite(seed) ? Math.max(1, Math.floor(seed)) : state.seed;
+            state.seed = next;
+            seedController.updateDisplay();
+            config.seed = next;
+            onRegenerate(next);
         });
 
     folder
