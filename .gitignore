@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local scratch files
+tmp/
+
+# agent-modeling generated work (see assets/README.md)
+assets/*
+!assets/README.md
