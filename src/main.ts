@@ -8,6 +8,9 @@ import { getScene } from './getScene';
 import { ProjectCamera } from './ProjectCamera';
 import { setWorldInput } from './input/inputStore';
 import { WorldInput } from './input/WorldInput';
+import { Villager } from './villager/Villager';
+import { addVillagerDevGui } from './villager/devGui';
+import { setVillager } from './villager/villagerStore';
 import { addWorldDevGui } from './world/devGui';
 import { generateWorld } from './world/generateWorld';
 import { disposeWorldGroup, renderWorld } from './world/renderWorld';
@@ -42,6 +45,12 @@ addHelpers();
 const input = new WorldInput(canvas, camera, scene);
 setWorldInput(input);
 
+// ===== 🧑‍🌾 VILLAGER =====
+const villager = new Villager();
+setVillager(villager);
+scene.add(villager.object);
+input.events.on('tile-clicked', ({ cell }) => villager.moveTo(cell));
+
 // ===== 🏘️ WORLD =====
 let worldRoot: Group | null = null;
 
@@ -56,11 +65,13 @@ function rebuildWorld(seed: number) {
     scene.add(worldRoot);
     setWorld(world);
     input.setWorldRoot(worldRoot);
+    villager.spawn(world.gate, world.gateDir);
     console.info(`[world] seed ${world.seed} — gate`, world.gate, 'stable', world.stable);
 }
 
 rebuildWorld(config.seed);
 addWorldDevGui(rebuildWorld);
+addVillagerDevGui(villager);
 
 // ===== 📈 STATS & CLOCK =====
 const stats = new Stats();
@@ -77,6 +88,7 @@ function tick(timestamp: number) {
     timer.update(timestamp);
     camera.tick(renderer);
     input.update();
+    villager.update(timer.getDelta());
 
     renderer.render(scene, camera.instance);
     stats.end();

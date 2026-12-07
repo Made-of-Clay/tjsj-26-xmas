@@ -28,6 +28,30 @@ export interface GameConfig {
         speed: number;
         /** Multiplier applied to off-road / deep snow walking. */
         snowSpeedFactor: number;
+        /** Speed convergence rate (1/s); lower values make starts/stops softer. */
+        acceleration: number;
+        /** How fast the figure turns toward a new travel direction (1/s). */
+        turnRate: number;
+        /** Distance under which a walk snaps to its destination. */
+        arriveEpsilon: number;
+        /** Maximum corner-cutting radius, in tiles. */
+        cornerRadius: number;
+        /** Walk-cycle phase advance per world unit travelled. */
+        stridePhasePerUnit: number;
+        /** Vertical bob during a walk, in world units. */
+        bobAmplitude: number;
+        /** Side-to-side roll during a walk, in radians. */
+        walkRoll: number;
+        /** Arm swing during a walk, in radians. */
+        armSwing: number;
+        /** Leg swing during a walk, in radians. */
+        legSwing: number;
+        /** Idle breathing bob, in world units. */
+        idleBob: number;
+        /** Idle sway, in radians. */
+        idleSway: number;
+        /** Figure origin height above the tile slab. */
+        groundOffset: number;
     };
     path: {
         roadCost: number;
@@ -118,6 +142,18 @@ export const config: GameConfig = {
     movement: {
         speed: 2.2,
         snowSpeedFactor: 0.55,
+        acceleration: 9,
+        turnRate: 14,
+        arriveEpsilon: 0.03,
+        cornerRadius: 0.22,
+        stridePhasePerUnit: 5.5,
+        bobAmplitude: 0.02,
+        walkRoll: 0.035,
+        armSwing: 0.55,
+        legSwing: 0.5,
+        idleBob: 0.004,
+        idleSway: 0.03,
+        groundOffset: 0.02,
     },
     path: {
         roadCost: 1,
