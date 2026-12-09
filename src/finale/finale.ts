@@ -127,9 +127,13 @@ export class Finale {
         return this.#state;
     }
 
-    /** Begin the cutscene. No-op unless every task is complete and state is idle. */
-    start(): void {
-        if (this.#state !== 'idle' || getGameState() !== 'complete') return;
+    /**
+     * Begin the cutscene. No-op unless every task is complete and state is
+     * idle; `force` skips the task check (dev GUI only).
+     */
+    start(force = false): void {
+        if (this.#state !== 'idle') return;
+        if (!force && getGameState() !== 'complete') return;
 
         const world = getWorld();
         const cells = world.trunk.filter((cell) => cellAt(world, cell.x, cell.z).walkable);

@@ -13,6 +13,7 @@ import { addVillagerDevGui } from './villager/devGui';
 import { setVillager } from './villager/villagerStore';
 import { createHud } from './hud/hud';
 import { Finale } from './finale/finale';
+import { addFinaleDevGui } from './finale/devGui';
 import {
     completeTask,
     getTask,
@@ -141,6 +142,7 @@ function rebuildWorld(seed: number) {
 rebuildWorld(config.seed);
 addWorldDevGui(rebuildWorld);
 addVillagerDevGui(villager);
+addFinaleDevGui(finale);
 
 // ===== 📈 STATS & CLOCK =====
 const stats = new Stats();
