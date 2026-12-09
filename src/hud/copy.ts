@@ -22,4 +22,6 @@ export const copy = {
     finaleBody: 'TODO(copy)',
     /** HUD-SLOT: credits line (bottom corner). */
     credits: 'TODO(copy)',
+    /** HUD-SLOT: cutscene skip hint, e.g. "press space to skip". */
+    skipHint: 'TODO(copy)',
 } as const;

@@ -10,6 +10,8 @@ import type { TaskCounts } from '../tasks/taskStore';
 export interface Hud {
     update(counts: TaskCounts): void;
     showFinale(): void;
+    showSkipHint(): void;
+    hideSkipHint(): void;
     reset(): void;
 }
 
@@ -44,10 +46,11 @@ export function createHud(): Hud {
     finale.appendChild(slot('hud-finale-title', copy.finaleTitle, 'finaleTitle'));
     finale.appendChild(slot('hud-finale-body', copy.finaleBody, 'finaleBody'));
 
-    // Credits (bottom corner).
+    // Credits (bottom corner) + cutscene skip hint (bottom centre).
     const credits = slot('hud-credits', copy.credits, 'credits');
+    const skipHint = slot('hud-skip-hint hidden', copy.skipHint, 'skipHint');
 
-    root.append(titleCard, counters, finale, credits);
+    root.append(titleCard, counters, finale, credits, skipHint);
     document.body.appendChild(root);
 
     return {
@@ -57,6 +60,13 @@ export function createHud(): Hud {
         },
         showFinale() {
             finale.classList.remove('hidden');
+            skipHint.classList.add('hidden');
+        },
+        showSkipHint() {
+            skipHint.classList.remove('hidden');
+        },
+        hideSkipHint() {
+            skipHint.classList.add('hidden');
         },
         reset() {
             finale.classList.add('hidden');

@@ -122,3 +122,17 @@ h1 {
     font-size: 0.7em;
     opacity: 0.6;
 }
+
+.hud-skip-hint {
+    position: absolute;
+    bottom: 14px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 35%);
+    font-size: 0.75em;
+    opacity: 0.75;
+}
+
+.hud-skip-hint.hidden {
+    display: none;
+}

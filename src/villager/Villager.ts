@@ -190,10 +190,16 @@ export class Villager {
     #idleTime = 0;
     #movingBlend = 0;
 
-    /** The optional figure spec lets step 05 reuse the walker for Mary/Joseph. */
-    constructor(figure: ToyFigureSpec = VILLAGER_FIGURE) {
+    /**
+     * The optional figure spec lets step 05 reuse the walker for Mary/Joseph;
+     * pass a prebuilt rig (e.g. the donkey) to keep the same motion system.
+     */
+    constructor(
+        figure: ToyFigureSpec = VILLAGER_FIGURE,
+        rig: ToyFigureRig = createToyFigure(figure),
+    ) {
         this.object.name = 'villager';
-        this.#rig = createToyFigure(figure);
+        this.#rig = rig;
         this.object.add(this.#rig.visual);
         this.object.position.y = config.movement.groundOffset;
         this.object.rotation.y = this.#yaw;
@@ -201,6 +207,11 @@ export class Villager {
 
     get cell(): Vec2 {
         return { ...this.#cell };
+    }
+
+    /** Exposes the rig so other figures (donkey) can add figure-local offsets. */
+    get rig(): ToyFigureRig {
+        return this.#rig;
     }
 
     get facing(): Dir {

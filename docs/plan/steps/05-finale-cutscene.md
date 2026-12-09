@@ -13,12 +13,12 @@ Goal: after all tasks complete, the holy family walks the cleared, lamp-lit path
 
 ## Tasks
 
-- [ ] Placeholder figures: Mary, Joseph, donkey, baby-in-manger (vertex colors, toy proportions).
-- [ ] Compute cleared road path gate→manger from step 01 grid.
-- [ ] Auto-walk the path with toy arm movements; donkey walks beside/behind.
-- [ ] On arrival: baby reveal at manger, warm emissive pulse from stable.
-- [ ] Star brighten (emissive intensity ramp); scripted camera drift toward stable (respect zoom-only rule for player input).
-- [ ] Finale banner + verse + credits slots (from step 04) revealed; all `TODO(copy)`.
+- [x] Placeholder figures: Mary, Joseph, donkey, baby-in-manger (vertex colors, toy proportions).
+- [x] Compute cleared road path gate→manger from step 01 grid.
+- [x] Auto-walk the path with toy arm movements; donkey walks beside/behind.
+- [x] On arrival: baby reveal at manger, warm emissive pulse from stable.
+- [x] Star brighten (emissive intensity ramp); scripted camera drift toward stable (respect zoom-only rule for player input).
+- [x] Finale banner + verse + credits slots (from step 04) revealed; all `TODO(copy)`.
 
 ## Done when
 
