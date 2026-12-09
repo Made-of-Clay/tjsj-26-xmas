@@ -14,13 +14,13 @@ Goal: scatter tasks, complete them with one adjacent click, track state, show co
 
 ## Tasks
 
-- [ ] Random scatter per config counts, respecting placement rules (seeded — reuse world seed source).
-- [ ] Placeholder meshes: snow pile, bramble patch, unlit lamp post (vertex colors).
-- [ ] Task interaction: villager arrives adjacent → single click (or click-while-arriving) clears/lights.
-- [ ] Clear feedback: small particle burst placeholder + mesh removal / emissive swap for lamps.
-- [ ] Task registry + game state machine; emit `all-tasks-complete` for step 05.
-- [ ] HUD (DOM overlay): counters for snow x/y, lamps lit x/y (sheep counter added in step 08 if built).
-- [ ] Title card, finale banner, credits: structural slots only, all text `TODO(copy)`.
+- [x] Random scatter per config counts, respecting placement rules (seeded — reuse world seed source).
+- [x] Placeholder meshes: snow pile, bramble patch, unlit lamp post (vertex colors).
+- [x] Task interaction: villager arrives adjacent → single click (or click-while-arriving) clears/lights.
+- [x] Clear feedback: small particle burst placeholder + mesh removal / emissive swap for lamps.
+- [x] Task registry + game state machine; emit `all-tasks-complete` for step 05.
+- [x] HUD (DOM overlay): counters for snow x/y, lamps lit x/y (sheep counter added in step 08 if built).
+- [x] Title card, finale banner, credits: structural slots only, all text `TODO(copy)`.
 
 ## Done when
 
