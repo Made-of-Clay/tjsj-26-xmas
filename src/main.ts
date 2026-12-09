@@ -1,4 +1,4 @@
-import { Color, Group, PCFShadowMap, Timer, WebGLRenderer } from 'three';
+import { Color, Group, PCFShadowMap, Timer, Vector3, WebGLRenderer } from 'three';
 import Stats from 'stats.js';
 import './style.css';
 import { addLights } from './addLights';
@@ -11,10 +11,24 @@ import { WorldInput } from './input/WorldInput';
 import { Villager } from './villager/Villager';
 import { addVillagerDevGui } from './villager/devGui';
 import { setVillager } from './villager/villagerStore';
+import { createHud } from './hud/hud';
+import {
+    completeTask,
+    getTask,
+    getTaskCounts,
+    isTaskReachable,
+    setTasks,
+    taskEvents,
+} from './tasks/taskStore';
+import { scatterTasks } from './tasks/scatterTasks';
+import { createTaskObjects, type TaskObject } from './tasks/taskMeshes';
+import { lightLamp, resetEffects, spawnBurst, updateEffects } from './tasks/effects';
 import { addWorldDevGui } from './world/devGui';
 import { generateWorld } from './world/generateWorld';
 import { disposeWorldGroup, renderWorld } from './world/renderWorld';
 import { setWorld } from './world/worldStore';
+import { cellToWorld } from './world/grid';
+import { getWorld } from './world/worldStore';
 
 const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
@@ -50,9 +64,43 @@ const villager = new Villager();
 setVillager(villager);
 scene.add(villager.object);
 input.events.on('tile-clicked', ({ cell }) => villager.moveTo(cell));
+input.events.on('task-clicked', ({ cell, taskId }) => {
+    const task = getTask(taskId);
+    if (!task || task.state === 'done') return;
+    // Already beside it (or standing on it): clear it now; else walk over first.
+    if (isTaskReachable(villager.cell, task)) completeTask(taskId);
+    else villager.moveAdjacentTo({ cell, taskId });
+});
+
+// Villager reached a task spot -> clear/lights it.
+villager.events.on('arrived', ({ taskId }) => {
+    if (taskId) completeTask(taskId);
+});
+
+taskEvents.on('task-completed', (task) => {
+    const object = taskObjects.get(task.id);
+    if (!object) return;
+    const at = cellToWorld(getWorld(), task.cell);
+    const position = new Vector3(at.x, at.y, at.z);
+    if (task.kind === 'lamp' && object.glass) {
+        lightLamp(object.glass, position);
+    } else {
+        object.root.visible = false; // mesh removal for snow/brambles
+    }
+    spawnBurst(scene, position, task.kind);
+    hud.update(getTaskCounts());
+});
+
+// Step 05 finale hooks in here.
+taskEvents.on('all-tasks-complete', () => hud.showFinale());
+
+// ===== 📋 TASKS (step 04) =====
+const hud = createHud();
 
 // ===== 🏘️ WORLD =====
 let worldRoot: Group | null = null;
+let taskRoot: Group | null = null;
+let taskObjects = new Map<string, TaskObject>();
 
 function rebuildWorld(seed: number) {
     if (worldRoot) {
@@ -64,7 +112,17 @@ function rebuildWorld(seed: number) {
     worldRoot = renderWorld(world);
     scene.add(worldRoot);
     setWorld(world);
-    input.setWorldRoot(worldRoot);
+
+    const tasks = scatterTasks(world);
+    const built = createTaskObjects(world, tasks);
+    taskRoot = built.group;
+    taskObjects = built.objects;
+    setTasks(tasks);
+    resetEffects();
+    input.setWorldRoot(worldRoot.add(taskRoot));
+    hud.reset();
+    hud.update(getTaskCounts());
+
     villager.spawn(world.gate, world.gateDir);
     console.info(`[world] seed ${world.seed} — gate`, world.gate, 'stable', world.stable);
 }
@@ -89,6 +147,7 @@ function tick(timestamp: number) {
     camera.tick(renderer);
     input.update();
     villager.update(timer.getDelta());
+    updateEffects(timer.getDelta(), scene);
 
     renderer.render(scene, camera.instance);
     stats.end();
