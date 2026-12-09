@@ -12,6 +12,7 @@ import { Villager } from './villager/Villager';
 import { addVillagerDevGui } from './villager/devGui';
 import { setVillager } from './villager/villagerStore';
 import { createHud } from './hud/hud';
+import { Finale } from './finale/finale';
 import {
     completeTask,
     getTask,
@@ -91,11 +92,20 @@ taskEvents.on('task-completed', (task) => {
     hud.update(getTaskCounts());
 });
 
-// Step 05 finale hooks in here.
-taskEvents.on('all-tasks-complete', () => hud.showFinale());
+// Step 05: the cutscene owns the banner from here on.
+taskEvents.on('all-tasks-complete', () => finale.start());
 
 // ===== 📋 TASKS (step 04) =====
 const hud = createHud();
+
+// ===== 🌟 FINALE (step 05) =====
+const finale = new Finale(scene, camera);
+finale.events.on('finale-started', () => hud.showSkipHint());
+finale.events.on('finale-complete', () => hud.showFinale());
+const skipKeys = new Set(['Space', 'Enter', 'Escape']);
+document.addEventListener('keydown', (event) => {
+    if (skipKeys.has(event.code)) finale.skip();
+});
 
 // ===== 🏘️ WORLD =====
 let worldRoot: Group | null = null;
@@ -119,6 +129,7 @@ function rebuildWorld(seed: number) {
     taskObjects = built.objects;
     setTasks(tasks);
     resetEffects();
+    finale.reset();
     input.setWorldRoot(worldRoot.add(taskRoot));
     hud.reset();
     hud.update(getTaskCounts());
@@ -148,6 +159,7 @@ function tick(timestamp: number) {
     input.update();
     villager.update(timer.getDelta());
     updateEffects(timer.getDelta(), scene);
+    finale.update(timer.getDelta());
 
     renderer.render(scene, camera.instance);
     stats.end();

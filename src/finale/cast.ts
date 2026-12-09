@@ -1,0 +1,169 @@
+import {
+    BoxGeometry,
+    ConeGeometry,
+    CylinderGeometry,
+    Group,
+    Mesh,
+    MeshLambertMaterial,
+    SphereGeometry,
+    type BufferGeometry,
+} from 'three';
+import { colorize, mergeParts } from '../helpers/vertexGeometry';
+import type { ToyFigureRig, ToyFigureSpec } from '../villager/toyFigure';
+
+/**
+ * Step 05 cast specs. Humans reuse the villager's `ToyFigureSpec` (identical
+ * motion language); the donkey builds a rig with the same pivot layout so the
+ * walker class drives it unchanged.
+ */
+export const MARY: ToyFigureSpec = {
+    robe: '#5c6f9e',
+    trim: '#e8dcc6',
+    apron: '#e8dcc6',
+    skin: '#e6b189',
+    hair: '#5a4636',
+    hat: null,
+    beard: null,
+    seed: 11,
+    scale: 0.75,
+};
+
+export const JOSEPH: ToyFigureSpec = {
+    robe: '#7a5a44',
+    trim: '#5c4433',
+    apron: null,
+    skin: '#e0a87e',
+    hair: '#4a3527',
+    hat: '#6f4b2e',
+    beard: '#5a4636',
+    seed: 7,
+    scale: 0.8,
+};
+
+const DONKEY = {
+    coat: '#9a9aa5',
+    coatShade: '#84858f',
+    mane: '#4e4f58',
+    muzzle: '#c9c9d2',
+    hooves: '#3a3b42',
+};
+
+/** Lateral figure-local offsets so the trio reads as walking side by side. */
+export const SIDE_OFFSETS = { joseph: 0, mary: -0.26, donkey: 0.3 } as const;
+
+const donkeyMaterial = new MeshLambertMaterial({ vertexColors: true });
+
+function part(geometry: BufferGeometry): Mesh {
+    const mesh = new Mesh(geometry, donkeyMaterial);
+    mesh.castShadow = true;
+    return mesh;
+}
+
+/**
+ * Toy donkey facing +Z, same pivot layout as the toy human: front legs sit in
+ * `arms`, back legs in `legs`, so Villager's walk animation drives it as-is.
+ */
+export function createDonkeyRig(): ToyFigureRig {
+    const body = new CylinderGeometry(0.075, 0.085, 0.3, 8);
+    body.rotateX(Math.PI / 2);
+    body.translate(0, 0.19, -0.01);
+
+    const rump = new SphereGeometry(0.085, 10, 8);
+    rump.translate(0, 0.2, -0.14);
+    const chest = new SphereGeometry(0.08, 10, 8);
+    chest.translate(0, 0.2, 0.12);
+
+    const neck = new BoxGeometry(0.07, 0.18, 0.09);
+    neck.rotateX(-0.5);
+    neck.translate(0, 0.28, 0.17);
+
+    const head = new BoxGeometry(0.085, 0.085, 0.14);
+    head.translate(0, 0.37, 0.25);
+    const muzzle = new BoxGeometry(0.07, 0.05, 0.06);
+    muzzle.translate(0, 0.35, 0.32);
+
+    const parts: BufferGeometry[] = [
+        colorize(body, DONKEY.coat, 0.06, 1),
+        colorize(rump, DONKEY.coat, 0.06, 2),
+        colorize(chest, DONKEY.coat, 0.06, 3),
+        colorize(neck, DONKEY.coat, 0.06, 4),
+        colorize(head, DONKEY.coat, 0.06, 5),
+        colorize(muzzle, DONKEY.muzzle, 0.04, 6),
+    ];
+    for (const side of [-1, 1]) {
+        const ear = new ConeGeometry(0.02, 0.09, 5);
+        ear.rotateX(0.25);
+        ear.translate(side * 0.03, 0.45, 0.22);
+        parts.push(colorize(ear, DONKEY.coatShade, 0.06, side + 3));
+    }
+    const mane = new BoxGeometry(0.02, 0.14, 0.16);
+    mane.rotateX(-0.5);
+    mane.translate(0, 0.32, 0.1);
+    parts.push(colorize(mane, DONKEY.mane, 0.05, 7));
+
+    const tail = new CylinderGeometry(0.012, 0.016, 0.16, 5);
+    tail.rotateX(0.35);
+    tail.translate(0, 0.18, -0.22);
+    parts.push(colorize(tail, DONKEY.mane, 0.05, 8));
+    const tuft = new SphereGeometry(0.025, 6, 5);
+    tuft.translate(0, 0.1, -0.25);
+    parts.push(colorize(tuft, DONKEY.mane, 0.05, 9));
+
+    const leg = (salt: number): BufferGeometry => {
+        const shin = new CylinderGeometry(0.022, 0.026, 0.15, 6);
+        shin.translate(0, -0.075, 0);
+        const hoof = new CylinderGeometry(0.026, 0.026, 0.03, 6);
+        hoof.translate(0, -0.155, 0);
+        return mergeParts([
+            colorize(shin, DONKEY.coatShade, 0.06, salt),
+            colorize(hoof, DONKEY.hooves, 0.04, salt + 1),
+        ]);
+    };
+
+    const legPivot = (x: number, z: number, salt: number): Group => {
+        const pivot = new Group();
+        pivot.position.set(x, 0.17, z);
+        pivot.add(part(leg(salt)));
+        return pivot;
+    };
+
+    const visual = new Group();
+    visual.scale.setScalar(0.78);
+    visual.add(
+        part(mergeParts(parts)),
+        legPivot(-0.05, 0.11, 10), // front-left
+        legPivot(0.05, 0.11, 12), // front-right
+        legPivot(-0.055, -0.12, 14), // back-left
+        legPivot(0.055, -0.12, 16), // back-right
+    );
+    const [frontLeft, frontRight, backLeft, backRight] = visual.children.slice(1) as Array<Group>;
+
+    return {
+        visual,
+        body: new Group(),
+        arms: { left: frontLeft, right: frontRight },
+        legs: { left: backLeft, right: backRight },
+    };
+}
+
+/**
+ * Swaddled baby for the manger reveal, lying flat and facing up.
+ * Returned hidden; the finale scales it in at the manger.
+ */
+export function createBaby(): Group {
+    const bundle = new BoxGeometry(0.085, 0.05, 0.05);
+    bundle.translate(0, 0.025, 0);
+    const head = new SphereGeometry(0.028, 8, 6);
+    head.translate(0, 0.045, 0.055);
+
+    const group = new Group();
+    for (const mesh of [
+        new Mesh(colorize(bundle, '#e8dcc6', 0.04, 21), donkeyMaterial),
+        new Mesh(colorize(head, '#e6b189', 0.03, 22), donkeyMaterial),
+    ]) {
+        mesh.castShadow = true;
+        group.add(mesh);
+    }
+    group.visible = false;
+    return group;
+}

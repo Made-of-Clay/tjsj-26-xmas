@@ -1,4 +1,4 @@
-import { OrthographicCamera, WebGLRenderer } from 'three';
+import { OrthographicCamera, Vector3, WebGLRenderer } from 'three';
 import { config } from './config';
 import { resizeRendererToDisplaySize } from './helpers/responsiveness';
 
@@ -25,6 +25,10 @@ export class ProjectCamera {
     instance: OrthographicCamera;
     #canvas: HTMLCanvasElement;
     #zoom: number;
+    /** World point the view centres on; origin until a scripted drift moves it. */
+    #focus = new Vector3();
+    /** Camera offset from the focus, fixed by the isometric direction. */
+    #offset = new Vector3();
 
     constructor(canvas: HTMLCanvasElement) {
         this.#canvas = canvas;
@@ -35,12 +39,13 @@ export class ProjectCamera {
         const horizontal = Math.cos(elevation) * distance;
 
         this.instance = new OrthographicCamera(-1, 1, 1, -1, near, far);
-        this.instance.position.set(
+        this.#offset.set(
             Math.sin(azimuth) * horizontal,
             Math.sin(elevation) * distance,
             Math.cos(azimuth) * horizontal,
         );
-        this.instance.lookAt(0, 0, 0);
+        this.instance.position.copy(this.#offset);
+        this.instance.lookAt(this.#focus);
 
         this.#zoom = initialZoom(canvas.clientWidth, canvas.clientHeight);
         this.resize(canvas.clientWidth, canvas.clientHeight);
@@ -61,6 +66,20 @@ export class ProjectCamera {
     zoomBy(factor: number): void {
         if (!Number.isFinite(factor) || factor <= 0) return;
         this.setZoom(this.#zoom * factor);
+    }
+
+    /**
+     * Recentre the view without changing the isometric angle. Step 05's
+     * scripted drift uses this; player controls stay zoom-only.
+     */
+    setFocus(focus: Vector3): void {
+        this.#focus.copy(focus);
+        this.instance.position.copy(this.#focus).add(this.#offset);
+        this.instance.lookAt(this.#focus);
+    }
+
+    getFocus(): Vector3 {
+        return this.#focus.clone();
     }
 
     resize(width: number, height: number): void {
