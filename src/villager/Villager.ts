@@ -176,7 +176,7 @@ function sampleRoute(route: Route, travelled: number): { point: Vec2; dirX: numb
 export class Villager {
     readonly object = new Group();
     readonly events = new Emitter<VillagerEventMap>();
-    readonly #rig: ToyFigureRig;
+    #rig: ToyFigureRig;
     #cell: Vec2 = { x: 0, z: 0 };
     #position: Vec2 = { x: 0, z: 0 };
     #route: Route | null = null;
@@ -212,6 +212,14 @@ export class Villager {
     /** Exposes the rig so other figures (donkey) can add figure-local offsets. */
     get rig(): ToyFigureRig {
         return this.#rig;
+    }
+
+    /** Swap the visual figure (e.g. the modelled avatar replacing the placeholder). */
+    setRig(rig: ToyFigureRig): void {
+        if (rig === this.#rig) return;
+        this.object.remove(this.#rig.visual);
+        this.#rig = rig;
+        this.object.add(rig.visual);
     }
 
     get facing(): Dir {
