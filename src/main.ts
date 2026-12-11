@@ -42,16 +42,6 @@ renderer.shadowMap.type = PCFShadowMap;
 const scene = getScene();
 scene.background = new Color(config.visual.background);
 
-/*
--- Example Usage --
-const loadingManager = getLoadingManager();
-const cheese: Promise<GLTF> = new Promise((resolve, reject) => {
-    const loader = new GLTFLoader(loadingManager);
-    loader.load('/models/cheese.glb', resolve, undefined, reject);
-});
-cheese.then((gltf) => scene.add(gltf.scene)).catch(console.error);
-*/
-
 addLights();
 
 const camera = new ProjectCamera(canvas);
