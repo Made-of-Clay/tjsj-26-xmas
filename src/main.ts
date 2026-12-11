@@ -9,6 +9,7 @@ import { ProjectCamera } from './ProjectCamera';
 import { setWorldInput } from './input/inputStore';
 import { WorldInput } from './input/WorldInput';
 import { Villager } from './villager/Villager';
+import { loadAvatarRig } from './villager/avatarFigure';
 import { addVillagerDevGui } from './villager/devGui';
 import { setVillager } from './villager/villagerStore';
 import { createHud } from './hud/hud';
@@ -65,6 +66,10 @@ setWorldInput(input);
 const villager = new Villager();
 setVillager(villager);
 scene.add(villager.object);
+// Swap the placeholder figure for the modelled avatar once it has loaded.
+loadAvatarRig()
+    .then((rig) => villager.setRig(rig))
+    .catch((error) => console.warn('avatar failed to load, keeping the placeholder', error));
 input.events.on('tile-clicked', ({ cell }) => villager.moveTo(cell));
 input.events.on('task-clicked', ({ cell, taskId }) => {
     const task = getTask(taskId);
