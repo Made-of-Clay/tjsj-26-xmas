@@ -29,7 +29,7 @@ importers:
         version: 0.187.0
       agent-modeling:
         specifier: github:Made-of-Clay/agent-modeling
-        version: https://codeload.github.com/Made-of-Clay/agent-modeling/tar.gz/e221ff283b23b2231209dc5f6748a810f120a198(@types/node@26.6.11)
+        version: https://codeload.github.com/Made-of-Clay/agent-modeling/tar.gz/1e9f6f15225afeb006839938c71361630ee0cdf3(@types/node@26.6.11)
       oxfmt:
         specifier: ^0.81.0
         version: 0.81.0
@@ -781,9 +781,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  agent-modeling@https://codeload.github.com/Made-of-Clay/agent-modeling/tar.gz/e221ff283b23b2231209dc5f6748a810f120a198:
-    resolution: {gitHosted: true, integrity: sha512-8w0o7+kolVtYR5H8F7mgbLGnnihST107CoybG5GGwU00Cfqcsa9taDla5225dbuTxevNj9Q7WhmzA/PTFITL1g==, tarball: https://codeload.github.com/Made-of-Clay/agent-modeling/tar.gz/e221ff283b23b2231209dc5f6748a810f120a198}
-    version: 0.2.0
+  agent-modeling@https://codeload.github.com/Made-of-Clay/agent-modeling/tar.gz/1e9f6f15225afeb006839938c71361630ee0cdf3:
+    resolution: {gitHosted: true, integrity: sha512-27FbAGccwoBrgpXyWz2kVSYyMVfZQpQhFtRG1T/40leroLw9RElCcWTg0FrX/dwlHbW9vOc96krmVc/tpoZjKA==, tarball: https://codeload.github.com/Made-of-Clay/agent-modeling/tar.gz/1e9f6f15225afeb006839938c71361630ee0cdf3}
+    version: 0.3.0
     engines: {node: '>=20.9'}
     hasBin: true
 
@@ -1987,7 +1987,7 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  agent-modeling@https://codeload.github.com/Made-of-Clay/agent-modeling/tar.gz/e221ff283b23b2231209dc5f6748a810f120a198(@types/node@26.6.11):
+  agent-modeling@https://codeload.github.com/Made-of-Clay/agent-modeling/tar.gz/1e9f6f15225afeb006839938c71361630ee0cdf3(@types/node@26.6.11):
     dependencies:
       '@gltf-transform/cli': 4.5.1(@types/node@26.6.11)
       glob: 15.0.0
