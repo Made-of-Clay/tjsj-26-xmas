@@ -6,7 +6,6 @@ import {
     IcosahedronGeometry,
     Mesh,
     MeshLambertMaterial,
-    SphereGeometry,
 } from 'three';
 import { colorize, mergeParts } from '../helpers/vertexGeometry';
 import { cellToWorld } from '../world/grid';
@@ -18,9 +17,11 @@ const PALETTE = {
     snowShade: '#d6e1f2',
     brambleTwig: '#4b3a2a',
     brambleLeaf: '#2f4a3c',
-    post: '#3a3f4a',
-    cap: '#5c4433',
-    glass: '#2a2f38',
+    // Torch (replaces lamp — no lamps in Jesus' day). Kept as task kind "lamp" in code.
+    post: '#5a3a24',
+    cap: '#6b4a2f',
+    glass: '#2a2f38', // unlit torch head / soot
+    ember: '#6a3a1a',
 };
 
 export interface TaskObject {
@@ -51,33 +52,169 @@ function snowPileGeometry(): BufferGeometry {
 }
 
 function brambleGeometry(): BufferGeometry {
+    // Messy brush pile: long, thin hexagonal "sticks" tossed in random-looking orientations.
     const parts: Array<ReturnType<typeof colorize>> = [];
-    for (let index = 0; index < 5; index++) {
-        const angle = (index / 5) * Math.PI * 2;
-        const twig = new CylinderGeometry(0.015, 0.03, 0.34, 4);
-        twig.translate(0, 0.17, 0);
-        twig.rotateZ(0.5 + (index % 3) * 0.2);
-        twig.rotateY(angle);
-        parts.push(colorize(twig, PALETTE.brambleTwig, 0.1, index));
+    const sticks: Array<{
+        x: number;
+        z: number;
+        length: number;
+        radius: number;
+        tiltX: number;
+        tiltZ: number;
+        yaw: number;
+        color: string;
+    }> = [
+        {
+            x: -0.08,
+            z: 0.04,
+            length: 0.42,
+            radius: 0.022,
+            tiltX: 1.35,
+            tiltZ: 0.25,
+            yaw: 0.2,
+            color: PALETTE.brambleTwig,
+        },
+        {
+            x: 0.1,
+            z: -0.02,
+            length: 0.38,
+            radius: 0.02,
+            tiltX: 1.15,
+            tiltZ: -0.45,
+            yaw: 1.1,
+            color: PALETTE.brambleTwig,
+        },
+        {
+            x: 0.0,
+            z: -0.1,
+            length: 0.34,
+            radius: 0.018,
+            tiltX: 1.55,
+            tiltZ: 0.15,
+            yaw: 2.0,
+            color: PALETTE.brambleLeaf,
+        },
+        {
+            x: -0.12,
+            z: -0.06,
+            length: 0.4,
+            radius: 0.02,
+            tiltX: 1.25,
+            tiltZ: -0.2,
+            yaw: 2.8,
+            color: PALETTE.brambleTwig,
+        },
+        {
+            x: 0.14,
+            z: 0.08,
+            length: 0.3,
+            radius: 0.017,
+            tiltX: 1.45,
+            tiltZ: 0.55,
+            yaw: 3.6,
+            color: PALETTE.brambleLeaf,
+        },
+        {
+            x: 0.02,
+            z: 0.12,
+            length: 0.36,
+            radius: 0.019,
+            tiltX: 1.05,
+            tiltZ: -0.35,
+            yaw: 4.2,
+            color: PALETTE.brambleTwig,
+        },
+        {
+            x: -0.04,
+            z: -0.14,
+            length: 0.32,
+            radius: 0.018,
+            tiltX: 1.6,
+            tiltZ: 0.35,
+            yaw: 5.1,
+            color: PALETTE.brambleTwig,
+        },
+        {
+            x: 0.07,
+            z: 0.14,
+            length: 0.28,
+            radius: 0.016,
+            tiltX: 1.3,
+            tiltZ: -0.6,
+            yaw: 0.7,
+            color: PALETTE.brambleLeaf,
+        },
+        {
+            x: -0.16,
+            z: 0.1,
+            length: 0.35,
+            radius: 0.018,
+            tiltX: 1.2,
+            tiltZ: 0.4,
+            yaw: 1.7,
+            color: PALETTE.brambleTwig,
+        },
+        {
+            x: 0.16,
+            z: -0.12,
+            length: 0.33,
+            radius: 0.017,
+            tiltX: 1.5,
+            tiltZ: -0.15,
+            yaw: 3.1,
+            color: PALETTE.brambleTwig,
+        },
+        {
+            x: -0.02,
+            z: 0.0,
+            length: 0.26,
+            radius: 0.016,
+            tiltX: 0.95,
+            tiltZ: 0.65,
+            yaw: 4.8,
+            color: PALETTE.brambleLeaf,
+        },
+        {
+            x: 0.05,
+            z: -0.05,
+            length: 0.39,
+            radius: 0.02,
+            tiltX: 1.4,
+            tiltZ: -0.3,
+            yaw: 5.7,
+            color: PALETTE.brambleTwig,
+        },
+    ];
+    for (let index = 0; index < sticks.length; index++) {
+        const stick = sticks[index];
+        const hex = new CylinderGeometry(stick.radius * 0.65, stick.radius, stick.length, 6);
+        // Base at ground, then tip/roll/yaw into a tossed pile.
+        hex.translate(0, stick.length / 2, 0);
+        hex.rotateX(stick.tiltX);
+        hex.rotateZ(stick.tiltZ);
+        hex.rotateY(stick.yaw);
+        hex.translate(stick.x, 0, stick.z);
+        parts.push(colorize(hex, stick.color, 0.1, index));
     }
-    const clump = new IcosahedronGeometry(0.18, 0);
-    clump.scale(1.2, 0.6, 1.2);
-    clump.translate(0, 0.08, 0);
-    parts.push(colorize(clump, PALETTE.brambleLeaf, 0.15));
     return mergeParts(parts);
 }
 
-function lampPostGeometry(): BufferGeometry {
-    const post = new CylinderGeometry(0.03, 0.045, 0.72, 6);
-    post.translate(0, 0.36, 0);
-    const cap = new ConeGeometry(0.11, 0.1, 6);
-    cap.translate(0, 0.86, 0);
-    const base = new CylinderGeometry(0.08, 0.1, 0.04, 6);
-    base.translate(0, 0.02, 0);
+function torchGeometry(): BufferGeometry {
+    // Simple wooden torch: stake + wrapped head. Flame is a lit-material swap (no particle yet).
+    const post = new CylinderGeometry(0.03, 0.05, 0.78, 6);
+    post.translate(0, 0.39, 0);
+    const wrap = new CylinderGeometry(0.055, 0.045, 0.1, 6);
+    wrap.translate(0, 0.72, 0);
+    const base = new CylinderGeometry(0.08, 0.11, 0.05, 6);
+    base.translate(0, 0.025, 0);
+    // small ember/head that becomes emissive when lit
+    const head = new ConeGeometry(0.06, 0.12, 6);
+    head.translate(0, 0.82, 0);
     return mergeParts([
         colorize(post, PALETTE.post),
-        colorize(cap, PALETTE.cap),
+        colorize(wrap, PALETTE.cap),
         colorize(base, PALETTE.post),
+        colorize(head, PALETTE.ember),
     ]);
 }
 
@@ -96,9 +233,8 @@ export function createTaskObjects(
     const sharedGeometry = {
         snow: snowPileGeometry(),
         bramble: brambleGeometry(),
-        lamp: lampPostGeometry(),
+        lamp: torchGeometry(),
     };
-    const glassGeometry = new SphereGeometry(0.075, 8, 6);
 
     for (const task of tasks) {
         const root = new Group();
@@ -110,17 +246,13 @@ export function createTaskObjects(
         root.scale.setScalar(task.scale);
 
         if (task.kind === 'lamp') {
-            const post = new Mesh(
-                sharedGeometry.lamp,
-                new MeshLambertMaterial({ vertexColors: true }),
-            );
-            post.castShadow = true;
-            const glassMaterial = new MeshLambertMaterial({ color: PALETTE.glass });
-            const glass = new Mesh(glassGeometry, glassMaterial);
-            glass.position.y = 0.75;
-            glass.name = `${task.id}-glass`;
-            root.add(post, glass);
-            objects.set(task.id, { task, root, glass });
+            // Torch: a single vertex-colored mesh; the whole head lights via emissive swap on a cloned material.
+            const material = new MeshLambertMaterial({ vertexColors: true });
+            const torch = new Mesh(sharedGeometry.lamp, material);
+            torch.castShadow = true;
+            torch.name = `${task.id}-torch`;
+            root.add(torch);
+            objects.set(task.id, { task, root, glass: torch });
         } else {
             const mesh = new Mesh(
                 task.kind === 'snow' ? sharedGeometry.snow : sharedGeometry.bramble,

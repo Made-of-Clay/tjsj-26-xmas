@@ -14,12 +14,12 @@ import type { Task } from './types';
 
 const BURST_PARTICLES = 14;
 const BURST_LIFE = 0.6;
-const LIT_GLASS = '#ffca7a';
+const LIT_TORCH = '#ffca7a';
 
 const BURST_COLORS = {
     snow: '#ffffff',
     bramble: '#4b3a2a',
-    lamp: '#ffca7a',
+    lamp: '#ffca7a', // torch flame
 };
 
 interface Burst {
@@ -104,11 +104,10 @@ export function updateEffects(dt: number, scene: Scene): void {
     }
 }
 
-/** Swap an unlit lamp head to its emissive look and register it for step 07's motes. */
+/** Light a torch (task kind "lamp") and register it for step 07's glow motes. */
 export function lightLamp(glass: Mesh, position: Vector3): void {
     const material = glass.material as MeshLambertMaterial;
-    material.color.set(LIT_GLASS);
-    material.emissive.set(LIT_GLASS);
+    material.emissive.set(LIT_TORCH);
     material.emissiveIntensity = 1.4;
     glowEmitters.push(position.clone());
 }
