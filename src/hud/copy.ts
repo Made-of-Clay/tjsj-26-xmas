@@ -16,10 +16,11 @@ export const copy = {
     snowLabel: 'TODO(copy)',
     /** HUD-SLOT: label before the lamp counter, e.g. "Lamps lit". */
     lampsLabel: 'TODO(copy)',
-    /** HUD-SLOT: finale banner headline (shown when all tasks complete). */
-    finaleTitle: 'TODO(copy)',
-    /** HUD-SLOT: finale banner body — the verse/carol line. */
-    finaleBody: 'TODO(copy)',
+    /** HUD-SLOT: finale card headline (shown when all tasks complete). */
+    finaleTitle: 'Isaiah 9:6',
+    /** HUD-SLOT: finale card body — the verse under the swaddled baby. */
+    finaleBody:
+        '“For unto us a child is born, unto us a son is given: and the government shall be upon his shoulder: and his name shall be called Wonderful, Counsellor, The mighty God, The everlasting Father, The Prince of Peace.”',
     /** HUD-SLOT: credits line (bottom corner). */
     credits: 'TODO(copy)',
     /** HUD-SLOT: cutscene skip hint, e.g. "press space to skip". */

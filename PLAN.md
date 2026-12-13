@@ -35,19 +35,19 @@ Project-wide notes only. Work steps live in `steps/*.md`; read only the step bei
 - **Tasks:** clicking a distant task object auto-paths the villager adjacent, then performs it. **Single click completes** a task.
 - **Counts (config):** ≈10 snow piles (road + field tiles), ≈8 bramble patches (off-road only), ≈8 lamps (along roads).
 - **Completion order:** player's choice — dev "phases" are build milestones, not gameplay gates.
-- **Win → finale (MVP):** auto-walk cutscene. Mary, Joseph & donkey spawn at town gate and walk the cleared, lamp-lit path to the manger; star brightens; camera drifts toward stable; finale banner. Full cutscene is **in MVP scope**.
+- **Win → finale (MVP):** auto-walk cutscene. Mary, Joseph & donkey spawn at town gate and walk the cleared, lamp-lit path to the manger; star brightens; camera drifts toward stable; finale card shows the swaddled baby with Isaiah 9:6. Full cutscene is **in MVP scope**.
 - **Sheep (Phase 2, only if time permits):** ≈6 sheep near brambles/snow; found sheep **follow-the-leader** behind the villager. Sheep are **required-when-present**: if sheep are in the shipped build, all must be found before the finale triggers.
 
 ## UI & Copy
 
-- Full framing: title card, finale banner + scripture verse, credits.
+- Full framing: title card, finale card (swaddled baby + scripture verse), credits.
 - **CONSTRAINT: no copy written without the user.** All text slots ship as visibly marked `TODO(copy)` until user-approved.
 
 ## Asset Pipeline
 
 - AI concept → AI mesh generation → **human review checkpoints** → light optimization → vertex-color bake → GLTF into `/public/models`.
 - Modeling skills/agents will be imported later; until then, gameplay ships on placeholder primitive meshes. **Shipping with placeholder art is acceptable** if the pipeline lags (gameplay first, art swaps until they land).
-- Open: AI mesh tool choice (Meshy/Tripo/etc.); poly budget (proposal: props ≤2k tris, figures ≤1k); file naming conventions; full prop list (trees, fences per town.jpg).
+- Open: AI mesh tool choice (Meshy/Tripo/etc.); file naming conventions; full prop list (trees, fences per town.jpg). Poly budget resolved 2026-12-13: figures = hero ≤6k tris (Mary confirmed at 6,000, parts sum 5,170), props ≤2k — see docs/plan/steps/06-asset-manifest.md.
 
 ## Audio (roadmap)
 
@@ -67,7 +67,7 @@ Project-wide notes only. Work steps live in `steps/*.md`; read only the step bei
 
 - ~~Exact tileset enumeration + socket definitions~~ — resolved in step 01, see `docs/plan/steps/01-world-wfc.md`.
 - ~~Initial-zoom breakpoint values~~ — resolved in step 02, see `docs/plan/steps/02-camera-input.md`.
-- AI mesh tool choice, poly budget, prop list (step 06).
+- AI mesh tool choice, prop list (step 06). ~~Poly budget~~ resolved 2026-12-13: figures = hero ≤6k tris, props ≤2k (docs/plan/steps/06-asset-manifest.md).
 - Audio sourcing + license (step 07).
 - Every string of UI copy (user co-authors, step 04/05).
 - Sheep spawn rule detail (step 08, only if built).

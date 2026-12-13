@@ -5,7 +5,7 @@ import { mergeParts } from '../helpers/vertexGeometry';
 import type { ToyFigureRig } from './toyFigure';
 
 /** Modelled avatar is authored 1 m tall; toy figures sit around 0.46. */
-const AVATAR_SCALE = 0.46;
+export const AVATAR_SCALE = 0.46;
 
 const ARM_NAMES = ['Arm_L', 'Arm_R'] as const;
 const FOOT_NAMES = ['Foot_L', 'Foot_R'] as const;
@@ -59,7 +59,10 @@ function limbPivot(geometry: BufferGeometry, side: -1 | 1): Group {
  * unchanged: merge the static parts into one body mesh, keep each arm and foot
  * in its own pivot.
  */
-export async function loadAvatarRig(url = '/models/player_avatar.glb'): Promise<ToyFigureRig> {
+export async function loadAvatarRig(
+    url = '/models/player_avatar.glb',
+    scale = AVATAR_SCALE,
+): Promise<ToyFigureRig> {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
     const gltf = await loader.loadAsync(url);
@@ -94,7 +97,7 @@ export async function loadAvatarRig(url = '/models/player_avatar.glb'): Promise<
 
     const visual = new Group();
     visual.name = 'avatar';
-    visual.scale.setScalar(AVATAR_SCALE);
+    visual.scale.setScalar(scale);
     visual.add(body, arms.left, arms.right, legs.left, legs.right);
 
     return { visual, body, arms, legs };
