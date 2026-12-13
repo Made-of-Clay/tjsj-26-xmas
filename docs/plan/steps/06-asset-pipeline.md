@@ -6,7 +6,7 @@ Goal: replace placeholders with AI-generated low-poly vertex-colored GLTF assets
 
 - Pipeline: AI concept (`src/models/concepts/*.jpg`) → AI mesh gen → **human review checkpoints** → light optimization → vertex-color bake → GLTF → `/public/models`.
 - Modeling skills/agents will be imported later — until then this step blocks nothing; game ships on placeholders if needed (confirmed acceptable).
-- Vertex colors ONLY — no textures/UVs. Poly budget proposal: props ≤2k tris, figures ≤1k (confirm here).
+- Vertex colors ONLY — no textures/UVs. Poly budget (confirmed 2026-12-13): figures = hero ≤6k tris each, props ≤2k, background TBD-small. The earlier “figures ≤1k” proposal starved the first figure — Mary shipped 934 tris (faceted veil, 12-tri box eyes). Binding numbers: 06-asset-manifest.md; Mary's part split + rework path: docs/mary-model-brief.md §13.
 - GLTF loading via `GLTFLoader` + `getLoadingManager` (stub pattern already in `src/main.ts`).
 
 ## Tasks

@@ -15,13 +15,14 @@ import { getGameState } from '../tasks/taskStore';
 import { Villager } from '../villager/Villager';
 import { getWorld } from '../world/worldStore';
 import { cellAt, cellToWorld } from '../world/grid';
-import { maskDirs, type Vec2, type WorldGrid } from '../world/types';
-import { createBaby, createDonkeyRig, MARY, JOSEPH, SIDE_OFFSETS } from './cast';
+import type { Vec2, WorldGrid } from '../world/types';
+import { createDonkeyRig, MARY, JOSEPH, SIDE_OFFSETS } from './cast';
+import { AVATAR_SCALE, loadAvatarRig } from '../villager/avatarFigure';
 
 export interface FinaleEvents {
     /** Cutscene begins (skip hint may appear). */
     'finale-started': void;
-    /** Baby revealed, star lit — banner time. Fires once per run or skip. */
+    /** Family arrived, star lit — banner time. Fires once per run or skip. */
     'finale-complete': void;
 }
 
@@ -36,7 +37,6 @@ const ZOOM_STEP = 0.32;
 
 const STAR = { color: '#ffe0a0', intensity: 1.8 };
 const GLOW = { color: '#ffb45e', peak: 3.2, settle: 1.6 };
-const UP = new Vector3(0, 1, 0);
 
 interface Walker {
     villager: Villager;
@@ -47,17 +47,12 @@ interface Walker {
     unsubscribe: () => void;
 }
 
-/** Maps local +Z onto a direction — mirrors tileGeometry's yawForDir. */
-function yawForDir(dir: number): number {
-    return (((2 - dir) % 4) * Math.PI) / 2;
-}
-
 /**
  * Step 05 cutscene: after `all-tasks-complete`, Mary, Joseph and the donkey
- * walk the cleared road from the gate to the manger; Joseph's arrival reveals
- * the baby, pulses warm light, brightens the star, drifts the camera in and
- * shows the finale banner. Skippable with Space/Enter/Escape; re-runs on
- * refresh (no persistence).
+ * walk the cleared road from the gate to the manger so the child can be born.
+ * Their arrival pulses warm light, brightens the star and drifts the camera in;
+ * the finale card (with the swaddled baby) is the HUD's job. Skippable with
+ * Space/Enter/Escape; re-runs on refresh (no persistence).
  */
 export class Finale {
     readonly events = new Emitter<FinaleEvents>();
@@ -69,7 +64,6 @@ export class Finale {
     #state: FinaleState = 'idle';
     #elapsed = 0;
     #revealAge = 0;
-    #baby: Group;
     #star: Mesh;
     #starMaterial: MeshLambertMaterial;
     #glow: PointLight;
@@ -100,8 +94,18 @@ export class Finale {
         mary.rig.visual.position.x = SIDE_OFFSETS.mary;
         donkey.rig.visual.position.x = SIDE_OFFSETS.donkey;
 
-        // Reveal props (hidden until arrival): baby in the manger, star overlay, warm glow.
-        this.#baby = createBaby();
+        // Swap Mary's procedural figure for the modelled GLB once it loads. The mesh is
+        // authored 1 m tall (like player_avatar), so scale by 0.46 x the spec's 0.75.
+        loadAvatarRig('/models/mary.glb', AVATAR_SCALE * (MARY.scale ?? 1))
+            .then((rig) => {
+                mary.setRig(rig);
+                rig.visual.position.x = SIDE_OFFSETS.mary;
+            })
+            .catch((error) =>
+                console.warn('mary glb failed to load, keeping the placeholder', error),
+            );
+
+        // Arrival props (hidden until the walkers get there): star overlay, warm glow.
         this.#starMaterial = new MeshLambertMaterial({
             color: STAR.color,
             emissive: STAR.color,
@@ -112,14 +116,7 @@ export class Finale {
         this.#star = new Mesh(new OctahedronGeometry(0.095, 0), this.#starMaterial);
         this.#glow = new PointLight(GLOW.color, 0, 7, 2);
 
-        this.#group.add(
-            joseph.object,
-            mary.object,
-            donkey.object,
-            this.#baby,
-            this.#star,
-            this.#glow,
-        );
+        this.#group.add(joseph.object, mary.object, donkey.object, this.#star, this.#glow);
         scene.add(this.#group);
     }
 
@@ -178,8 +175,6 @@ export class Finale {
     reset(): void {
         for (const walker of this.#walkers) walker.unsubscribe();
         this.#group.visible = false;
-        this.#baby.visible = false;
-        this.#baby.scale.setScalar(1);
         this.#starMaterial.emissiveIntensity = 0;
         this.#starMaterial.opacity = 0;
         this.#glow.intensity = 0;
@@ -221,8 +216,6 @@ export class Finale {
             if (walker.villager.object.name === 'joseph' && this.#state === 'walking') {
                 this.#state = 'revealing';
                 this.#revealAge = 0;
-                this.#baby.visible = true;
-                this.#baby.scale.setScalar(0.01);
             }
             return;
         }
@@ -230,16 +223,8 @@ export class Finale {
     }
 
     #placeRevealProps(world: WorldGrid): void {
-        const stableCell = cellAt(world, world.stable.x, world.stable.z);
-        const yaw = yawForDir(maskDirs(stableCell.roads)[0] ?? 2);
         const centre = cellToWorld(world, world.stable);
-
         this.#star.position.set(centre.x, 0.99, centre.z);
-
-        const cribLocal = new Vector3(0, 0.135, 0.05).applyAxisAngle(UP, yaw);
-        this.#baby.position.set(centre.x + cribLocal.x, cribLocal.y, centre.z + cribLocal.z);
-        this.#baby.rotation.y = yaw;
-
         this.#glow.position.set(centre.x, 0.6, centre.z);
     }
 
@@ -254,8 +239,7 @@ export class Finale {
 
     #animateReveal(): void {
         const t = MathUtils.smoothstep(Math.min(1, this.#revealAge / 2), 0, 1);
-        // Baby scales in; star and warm glow ramp with a soft ease.
-        this.#baby.scale.setScalar(t);
+        // Star and warm glow ramp with a soft ease as the family arrives.
         this.#starMaterial.emissiveIntensity = STAR.intensity * t;
         this.#starMaterial.opacity = t;
 
@@ -271,7 +255,6 @@ export class Finale {
             walker.unsubscribe();
             walker.finished = true;
         }
-        this.#baby.scale.setScalar(1);
         this.#starMaterial.emissiveIntensity = STAR.intensity;
         this.#starMaterial.opacity = 1;
         this.#glow.intensity = GLOW.settle;

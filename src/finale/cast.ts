@@ -6,6 +6,7 @@ import {
     Mesh,
     MeshLambertMaterial,
     SphereGeometry,
+    TorusGeometry,
     type BufferGeometry,
 } from 'three';
 import { colorize, mergeParts } from '../helpers/vertexGeometry';
@@ -51,10 +52,10 @@ const DONKEY = {
 /** Lateral figure-local offsets so the trio reads as walking side by side. */
 export const SIDE_OFFSETS = { joseph: 0, mary: -0.26, donkey: 0.3 } as const;
 
-const donkeyMaterial = new MeshLambertMaterial({ vertexColors: true });
+const castMaterial = new MeshLambertMaterial({ vertexColors: true });
 
 function part(geometry: BufferGeometry): Mesh {
-    const mesh = new Mesh(geometry, donkeyMaterial);
+    const mesh = new Mesh(geometry, castMaterial);
     mesh.castShadow = true;
     return mesh;
 }
@@ -146,24 +147,77 @@ export function createDonkeyRig(): ToyFigureRig {
     };
 }
 
+const BABY = {
+    wrap: '#ece0c8',
+    wrapShade: '#d7c2a0',
+    skin: '#e6b189',
+    eyes: '#3a2f28',
+};
+
 /**
- * Swaddled baby for the manger reveal, lying flat and facing up.
- * Returned hidden; the finale scales it in at the manger.
+ * Swaddled newborn for the finale card. Local space: bundle along Z (feet at
+ * -Z, head at +Z) lying on its back, face toward +Y. The portrait module tilts
+ * the camera overhead so the face and the swaddle folds read at a glance.
  */
-export function createBaby(): Group {
-    const bundle = new BoxGeometry(0.085, 0.05, 0.05);
-    bundle.translate(0, 0.025, 0);
-    const head = new SphereGeometry(0.028, 8, 6);
-    head.translate(0, 0.045, 0.055);
+export function createSwaddledBaby(): Group {
+    const parts: BufferGeometry[] = [];
+
+    // Wrapped body, slightly narrower at the feet, with a rolled blanket edge.
+    const body = new CylinderGeometry(0.057, 0.046, 0.15, 12);
+    body.rotateX(Math.PI / 2);
+    body.translate(0, 0, -0.015);
+    parts.push(colorize(body, BABY.wrap, 0.05, 31));
+
+    const shoulder = new SphereGeometry(0.057, 12, 9);
+    shoulder.translate(0, 0, 0.058);
+    parts.push(colorize(shoulder, BABY.wrap, 0.05, 32));
+
+    const feet = new SphereGeometry(0.046, 10, 8);
+    feet.scale(1, 0.96, 1.08);
+    feet.translate(0, 0, -0.088);
+    parts.push(colorize(feet, BABY.wrapShade, 0.05, 33));
+
+    // Two swaddle bands read as the wrapped folds across the bundle.
+    for (const [z, salt] of [
+        [-0.03, 34],
+        [0.025, 35],
+    ] as const) {
+        const band = new TorusGeometry(0.058, 0.007, 6, 16);
+        band.translate(0, 0, z);
+        parts.push(colorize(band, BABY.wrapShade, 0.04, salt));
+    }
+
+    // Hooded head: blanket cap opens upward so the face stays clear.
+    const hood = new SphereGeometry(0.049, 12, 10, 0, Math.PI * 2, Math.PI * 0.4, Math.PI * 0.6);
+    hood.translate(0, 0.004, 0.108);
+    parts.push(colorize(hood, BABY.wrap, 0.05, 36));
+
+    const head = new SphereGeometry(0.041, 12, 10);
+    head.translate(0, 0.014, 0.114);
+    parts.push(colorize(head, BABY.skin, 0.04, 37));
+
+    const hoodRim = new TorusGeometry(0.045, 0.009, 6, 18);
+    hoodRim.rotateX(Math.PI / 2);
+    hoodRim.translate(0, 0.024, 0.111);
+    parts.push(colorize(hoodRim, BABY.wrapShade, 0.04, 38));
+
+    // Sleeping face: closed eyes and a small nose on the upturned side. The
+    // crown is +Z, so eyes sit ahead of the nose (toward the forehead).
+    for (const x of [-0.014, 0.014]) {
+        const eye = new SphereGeometry(0.006, 6, 5);
+        eye.scale(1, 0.45, 1);
+        eye.translate(x, 0.042, 0.14);
+        parts.push(colorize(eye, BABY.eyes, 0, 39));
+    }
+    const nose = new SphereGeometry(0.006, 6, 5);
+    nose.translate(0, 0.048, 0.132);
+    parts.push(colorize(nose, BABY.skin, 0, 40));
+
+    const mesh = new Mesh(mergeParts(parts), castMaterial);
+    mesh.castShadow = true;
 
     const group = new Group();
-    for (const mesh of [
-        new Mesh(colorize(bundle, '#e8dcc6', 0.04, 21), donkeyMaterial),
-        new Mesh(colorize(head, '#e6b189', 0.03, 22), donkeyMaterial),
-    ]) {
-        mesh.castShadow = true;
-        group.add(mesh);
-    }
-    group.visible = false;
+    group.name = 'swaddled-baby';
+    group.add(mesh);
     return group;
 }

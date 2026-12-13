@@ -9,7 +9,8 @@ import type { TaskCounts } from '../tasks/taskStore';
  */
 export interface Hud {
     update(counts: TaskCounts): void;
-    showFinale(): void;
+    /** Reveal the ending card, optionally with the swaddled-baby portrait. */
+    showFinale(portrait?: HTMLCanvasElement): void;
     showSkipHint(): void;
     hideSkipHint(): void;
     reset(): void;
@@ -40,9 +41,12 @@ export function createHud(): Hud {
     const lamps = slot('hud-counter', '', 'lampsLabel');
     counters.append(snow, lamps);
 
-    // Finale banner (hidden until all-tasks-complete).
+    // Finale card (hidden until all-tasks-complete): portrait, then verse.
     const finale = document.createElement('div');
     finale.className = 'hud-finale hidden';
+    const portrait = document.createElement('div');
+    portrait.className = 'hud-finale-portrait';
+    finale.appendChild(portrait);
     finale.appendChild(slot('hud-finale-title', copy.finaleTitle, 'finaleTitle'));
     finale.appendChild(slot('hud-finale-body', copy.finaleBody, 'finaleBody'));
 
@@ -58,7 +62,8 @@ export function createHud(): Hud {
             snow.textContent = `${copy.snowLabel} ${counts.snow.done}/${counts.snow.total}`;
             lamps.textContent = `${copy.lampsLabel} ${counts.lamps.done}/${counts.lamps.total}`;
         },
-        showFinale() {
+        showFinale(portraitCanvas) {
+            if (portraitCanvas) portrait.replaceChildren(portraitCanvas);
             finale.classList.remove('hidden');
             skipHint.classList.add('hidden');
         },

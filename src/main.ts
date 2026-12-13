@@ -14,6 +14,7 @@ import { addVillagerDevGui } from './villager/devGui';
 import { setVillager } from './villager/villagerStore';
 import { createHud } from './hud/hud';
 import { Finale } from './finale/finale';
+import { createBabyPortrait, type BabyPortrait } from './finale/babyPortrait';
 import { addFinaleDevGui } from './finale/devGui';
 import {
     completeTask,
@@ -97,7 +98,22 @@ const hud = createHud();
 // ===== 🌟 FINALE (step 05) =====
 const finale = new Finale(scene, camera);
 finale.events.on('finale-started', () => hud.showSkipHint());
-finale.events.on('finale-complete', () => hud.showFinale());
+
+// The ending card shows the swaddled baby. Its tiny renderer is built lazily on
+// the first ending, so nothing is allocated (or drawn) until the finale plays.
+let babyPortrait: BabyPortrait | null = null;
+let showBabyPortrait = false;
+finale.events.on('finale-complete', () => {
+    if (!babyPortrait) {
+        try {
+            babyPortrait = createBabyPortrait();
+        } catch (error) {
+            console.warn('baby portrait failed to render; showing the verse alone', error);
+        }
+    }
+    showBabyPortrait = babyPortrait !== null;
+    hud.showFinale(babyPortrait?.canvas);
+});
 const skipKeys = new Set(['Space', 'Enter', 'Escape']);
 document.addEventListener('keydown', (event) => {
     if (skipKeys.has(event.code)) finale.skip();
@@ -128,6 +144,7 @@ function rebuildWorld(seed: number) {
     finale.reset();
     input.setWorldRoot(worldRoot.add(taskRoot));
     hud.reset();
+    showBabyPortrait = false;
     hud.update(getTaskCounts());
 
     villager.spawn(world.gate, world.gateDir);
@@ -157,6 +174,7 @@ function tick(timestamp: number) {
     villager.update(timer.getDelta());
     updateEffects(timer.getDelta(), scene);
     finale.update(timer.getDelta());
+    if (showBabyPortrait && babyPortrait) babyPortrait.update(timer.getDelta());
 
     renderer.render(scene, camera.instance);
     stats.end();

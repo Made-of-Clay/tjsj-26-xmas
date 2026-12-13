@@ -92,27 +92,87 @@ h1 {
 }
 
 .hud-finale {
-    margin-top: 22vh;
-    padding: 18px 34px;
-    border-radius: 12px;
-    background: rgb(0 0 0 / 55%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    margin: auto 0;
+    max-width: min(92vw, 620px);
+    padding: 18px 30px 24px;
+    border-radius: 16px;
+    background: linear-gradient(180deg, rgb(15 19 30 / 78%), rgb(7 9 16 / 68%));
+    box-shadow:
+        0 0 0 1px rgb(255 216 168 / 10%),
+        0 18px 60px rgb(0 0 0 / 45%),
+        0 0 60px rgb(255 180 94 / 12%);
     text-align: center;
-    transition: opacity 0.6s ease;
+    animation: hud-finale-in 0.9s ease both;
 }
 
 .hud-finale.hidden {
     display: none;
 }
 
+.hud-finale-portrait {
+    width: 240px;
+    max-width: 68vw;
+    aspect-ratio: 6 / 5;
+    border-radius: 14px;
+    background: radial-gradient(
+        circle at 50% 42%,
+        rgb(255 196 120 / 30%) 0%,
+        rgb(255 164 84 / 12%) 46%,
+        transparent 72%
+    );
+}
+
+.hud-finale-portrait:empty {
+    display: none;
+}
+
+/* The portrait canvas is transparent; override the page-wide canvas gradient. */
+.hud-finale-portrait canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: none;
+}
+
 .hud-finale-title {
-    font-size: 1.4em;
+    font-size: 1.15em;
     font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #f4d9ab;
 }
 
 .hud-finale-body {
-    margin-top: 6px;
-    font-size: 0.9em;
-    opacity: 0.9;
+    max-width: 48ch;
+    font-size: 0.92em;
+    line-height: 1.55;
+    opacity: 0.92;
+}
+
+@keyframes hud-finale-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (max-height: 640px) {
+    .hud-finale-portrait {
+        width: 180px;
+    }
+
+    .hud-finale-body {
+        font-size: 0.82em;
+    }
 }
 
 .hud-credits {
