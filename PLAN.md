@@ -52,7 +52,7 @@ Project-wide notes only. Work steps live in `steps/*.md`; read only the step bei
 ## Audio (roadmap)
 
 1. MVP silent → 2. minimal SFX (click, lamp chime, sheep bleat) → 3. ambient wind loop + finale carol.
-   Sourcing/license: open.
+   Stage 2 shipped 2026-12-15 as synthesized Web Audio (`src/audio/sfx.ts`): no sampled assets, no attribution. Stage 3 deferred.
 
 ## Ship Target
 
@@ -68,6 +68,7 @@ Project-wide notes only. Work steps live in `steps/*.md`; read only the step bei
 - ~~Exact tileset enumeration + socket definitions~~ — resolved in step 01, see `docs/plan/steps/01-world-wfc.md`.
 - ~~Initial-zoom breakpoint values~~ — resolved in step 02, see `docs/plan/steps/02-camera-input.md`.
 - AI mesh tool choice, prop list (step 06). ~~Poly budget~~ resolved 2026-12-13: figures = hero ≤6k tris, props ≤2k (docs/plan/steps/06-asset-manifest.md).
-- Audio sourcing + license (step 07).
+- ~~Audio sourcing + license (step 07)~~ — resolved 2026-12-15: synthesize SFX in Web Audio, no sampled assets. Stage 3 audio deferred.
 - Every string of UI copy (user co-authors, step 04/05).
+- Firebase Hosting deploy: user owns site ID + deploy (split out of step 07, 2026-12-15).
 - Sheep spawn rule detail (step 08, only if built).

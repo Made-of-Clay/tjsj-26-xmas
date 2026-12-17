@@ -1,12 +1,7 @@
 import type { BufferGeometry } from 'three';
-import {
-    ConeGeometry,
-    CylinderGeometry,
-    Group,
-    IcosahedronGeometry,
-    Mesh,
-    MeshLambertMaterial,
-} from 'three';
+import { ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh } from 'three';
+import { MeshLambertNodeMaterial } from 'three/webgpu';
+import { config } from '../config';
 import { colorize, mergeParts } from '../helpers/vertexGeometry';
 import { cellToWorld } from '../world/grid';
 import type { WorldGrid } from '../world/types';
@@ -28,7 +23,7 @@ export interface TaskObject {
     task: Task;
     /** Root group carrying `userData.pickable` / `taskId` / `cell`. */
     root: Group;
-    /** Lamp heads only: swap the material to emissive when lit. */
+    /** Torch head only: the body keeps its dark material when lit. */
     glass?: Mesh;
 }
 
@@ -440,26 +435,30 @@ function brambleGeometry(): BufferGeometry {
     return mergeParts(parts);
 }
 
-function torchGeometry(): BufferGeometry {
-    // Simple wooden torch: stake + wrapped head. Flame is a lit-material swap (no particle yet).
+function torchBodyGeometry(): BufferGeometry {
+    // Wooden stake, wrap and base: these stay dark when the torch is lit.
     const post = new CylinderGeometry(0.03, 0.05, 0.78, 6);
     post.translate(0, 0.39, 0);
     const wrap = new CylinderGeometry(0.055, 0.045, 0.1, 6);
     wrap.translate(0, 0.72, 0);
     const base = new CylinderGeometry(0.08, 0.11, 0.05, 6);
     base.translate(0, 0.025, 0);
-    // small ember/head that becomes emissive when lit
-    const head = new ConeGeometry(0.06, 0.12, 6);
-    head.translate(0, 0.82, 0);
     return mergeParts([
         colorize(post, PALETTE.post),
         colorize(wrap, PALETTE.cap),
         colorize(base, PALETTE.post),
-        colorize(head, PALETTE.ember),
     ]);
 }
 
-/** One shared material per kind; lamp glass is cloned per lamp so each lights alone. */
+function torchHeadGeometry(): BufferGeometry {
+    // Separate mesh so only the flame head receives the TSL flame material.
+    const { radius, height, baseY } = config.vfx.flame;
+    const head = new ConeGeometry(radius, height, 6);
+    head.translate(0, baseY + height / 2, 0);
+    return colorize(head, PALETTE.ember);
+}
+
+/** Shared geometry/materials; each torch head gets its own material so it lights alone. */
 export function createTaskObjects(
     world: WorldGrid,
     tasks: Task[],
@@ -474,8 +473,11 @@ export function createTaskObjects(
     const sharedGeometry = {
         snow: snowPileGeometry(),
         bramble: brambleGeometry(),
-        lamp: torchGeometry(),
+        torchBody: torchBodyGeometry(),
+        torchHead: torchHeadGeometry(),
     };
+    const sharedBodyMaterial = new MeshLambertNodeMaterial({ vertexColors: true });
+    const unlitHeadMaterial = new MeshLambertNodeMaterial({ vertexColors: true });
 
     for (const task of tasks) {
         const root = new Group();
@@ -487,17 +489,18 @@ export function createTaskObjects(
         root.scale.setScalar(task.scale);
 
         if (task.kind === 'lamp') {
-            // Torch: a single vertex-colored mesh; the whole head lights via emissive swap on a cloned material.
-            const material = new MeshLambertMaterial({ vertexColors: true });
-            const torch = new Mesh(sharedGeometry.lamp, material);
-            torch.castShadow = true;
-            torch.name = `${task.id}-torch`;
-            root.add(torch);
-            objects.set(task.id, { task, root, glass: torch });
+            const body = new Mesh(sharedGeometry.torchBody, sharedBodyMaterial);
+            body.castShadow = true;
+            body.name = `${task.id}-torch-body`;
+            const head = new Mesh(sharedGeometry.torchHead, unlitHeadMaterial);
+            head.castShadow = true;
+            head.name = `${task.id}-torch`;
+            root.add(body, head);
+            objects.set(task.id, { task, root, glass: head });
         } else {
             const mesh = new Mesh(
                 task.kind === 'snow' ? sharedGeometry.snow : sharedGeometry.bramble,
-                new MeshLambertMaterial({ vertexColors: true }),
+                new MeshLambertNodeMaterial({ vertexColors: true }),
             );
             mesh.castShadow = true;
             root.add(mesh);

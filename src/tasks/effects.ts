@@ -1,31 +1,84 @@
 import {
     AdditiveBlending,
-    BufferAttribute,
-    BufferGeometry,
+    InstancedBufferAttribute,
     Color,
+    DynamicDrawUsage,
     Mesh,
-    MeshLambertMaterial,
-    Points,
-    PointsMaterial,
+    NormalBlending,
+    Sprite,
+    Vector3,
+    type Blending,
     type Scene,
-    type Vector3,
 } from 'three';
+import { SpriteNodeMaterial, type UniformNode } from 'three/webgpu';
+import { float, instancedBufferAttribute, smoothstep, uniform, uv, vec2, length } from 'three/tsl';
+import { disableBloom } from '../vfx/bloomChannels';
+import { createFlameMaterial } from '../vfx/flameMaterial';
 import type { Task } from './types';
 
-const BURST_PARTICLES = 14;
-const BURST_LIFE = 0.6;
-const LIT_TORCH = '#ffca7a';
+interface BurstStyle {
+    count: number;
+    life: number;
+    color: string;
+    size: number;
+    /** Horizontal kick. */
+    speed: number;
+    /** Initial upward kick. */
+    lift: number;
+    gravity: number;
+    blending: Blending;
+    /** Sparkle frequency; 0 disables twinkling. */
+    twinkle: number;
+}
 
-const BURST_COLORS = {
-    snow: '#ffffff',
-    bramble: '#4b3a2a',
-    lamp: '#ffca7a', // torch flame
+const BURST_STYLES: Record<Task['kind'], BurstStyle> = {
+    // Soft white poof that hangs, then settles like disturbed snow.
+    snow: {
+        count: 22,
+        life: 0.8,
+        color: '#eaf3ff',
+        size: 0.095,
+        speed: 0.65,
+        lift: 0.85,
+        gravity: 2.2,
+        blending: NormalBlending,
+        twinkle: 0,
+    },
+    // Sharp brown twig snap: fast, low and heavy.
+    bramble: {
+        count: 16,
+        life: 0.55,
+        color: '#8a6744',
+        size: 0.055,
+        speed: 1.35,
+        lift: 1.1,
+        gravity: 4.5,
+        blending: NormalBlending,
+        twinkle: 0,
+    },
+    // Warm chime sparkle: floats up, flickers, then fades.
+    lamp: {
+        count: 20,
+        life: 0.95,
+        color: '#ffd28a',
+        size: 0.055,
+        speed: 0.45,
+        lift: 1.45,
+        gravity: 0.35,
+        blending: AdditiveBlending,
+        twinkle: 9,
+    },
 };
 
 interface Burst {
-    points: Points;
+    sprite: Sprite;
+    attribute: InstancedBufferAttribute;
+    positions: Float32Array;
+    fade: UniformNode<'float'>;
     velocities: Array<{ x: number; y: number; z: number }>;
+    style: BurstStyle;
     age: number;
+    phase: number;
 }
 
 const bursts: Burst[] = [];
@@ -36,78 +89,110 @@ export function getGlowEmitters(): readonly Vector3[] {
     return glowEmitters;
 }
 
-export function resetEffects(): void {
-    glowEmitters.length = 0;
+function linearColor(hex: string): Vector3 {
+    const color = new Color(hex);
+    return new Vector3(color.r, color.g, color.b);
 }
 
-/** One-shot placeholder burst: a puff of points that falls and fades. */
+function disposeBurst(burst: Burst): void {
+    burst.sprite.parent?.remove(burst.sprite);
+    burst.sprite.material.dispose();
+}
+
+export function resetEffects(): void {
+    glowEmitters.length = 0;
+    for (const burst of bursts) disposeBurst(burst);
+    bursts.length = 0;
+}
+
+/** One-shot burst: instanced TSL sprites that drift and fade (one draw call). */
 export function spawnBurst(scene: Scene, position: Vector3, kind: Task['kind']): void {
-    const geometry = new BufferGeometry();
-    const positions = new Float32Array(BURST_PARTICLES * 3);
-    for (let index = 0; index < BURST_PARTICLES; index++) {
+    const style = BURST_STYLES[kind];
+    const positions = new Float32Array(style.count * 3);
+    for (let index = 0; index < style.count; index++) {
         positions[index * 3] = position.x;
         positions[index * 3 + 1] = position.y + 0.2;
         positions[index * 3 + 2] = position.z;
     }
-    geometry.setAttribute('position', new BufferAttribute(positions, 3));
+    const attribute = new InstancedBufferAttribute(positions, 3);
+    attribute.setUsage(DynamicDrawUsage);
 
-    const material = new PointsMaterial({
-        color: new Color(BURST_COLORS[kind]),
-        size: 0.08,
+    const fade = uniform(1);
+    const material = new SpriteNodeMaterial({
         transparent: true,
-        opacity: 1,
         depthWrite: false,
-        blending: AdditiveBlending,
+        blending: style.blending,
+        sizeAttenuation: true,
     });
-    const points = new Points(geometry, material);
-    points.frustumCulled = false;
-    scene.add(points);
+    material.positionNode = instancedBufferAttribute<'vec3'>(attribute, 'vec3');
+    material.scaleNode = vec2(style.size);
+    material.colorNode = uniform(linearColor(style.color));
+    disableBloom(material);
+    material.opacityNode = float(1)
+        .sub(smoothstep(0.24, 0.5, length(uv().sub(0.5))))
+        .mul(fade);
+
+    const sprite = new Sprite(material);
+    sprite.count = style.count;
+    sprite.frustumCulled = false;
+    scene.add(sprite);
 
     const velocities: Burst['velocities'] = [];
-    for (let index = 0; index < BURST_PARTICLES; index++) {
-        const angle = (index / BURST_PARTICLES) * Math.PI * 2;
-        const speed = 0.7 + (index % 3) * 0.25;
+    for (let index = 0; index < style.count; index++) {
+        const angle = (index / style.count) * Math.PI * 2;
+        const speed = style.speed * (0.7 + (index % 3) * 0.25);
         velocities.push({
             x: Math.cos(angle) * speed,
-            y: 1.1 + (index % 4) * 0.2,
+            y: style.lift * (0.75 + (index % 4) * 0.16),
             z: Math.sin(angle) * speed,
         });
     }
-    bursts.push({ points, velocities, age: 0 });
+    bursts.push({
+        sprite,
+        attribute,
+        positions,
+        fade,
+        velocities,
+        style,
+        age: 0,
+        phase: Math.random() * Math.PI * 2,
+    });
 }
 
 /** Advance bursts; call once per frame from the main tick. */
-export function updateEffects(dt: number, scene: Scene): void {
+export function updateEffects(dt: number): void {
     for (let index = bursts.length - 1; index >= 0; index--) {
         const burst = bursts[index];
         burst.age += dt;
-        const t = burst.age / BURST_LIFE;
+        const t = burst.age / burst.style.life;
 
         if (t >= 1) {
-            scene.remove(burst.points);
-            burst.points.geometry.dispose();
-            (burst.points.material as PointsMaterial).dispose();
+            disposeBurst(burst);
             bursts.splice(index, 1);
             continue;
         }
 
-        const attribute = burst.points.geometry.getAttribute('position') as BufferAttribute;
-        for (let particle = 0; particle < BURST_PARTICLES; particle++) {
+        for (let particle = 0; particle < burst.style.count; particle++) {
             const velocity = burst.velocities[particle];
-            attribute.setX(particle, attribute.getX(particle) + velocity.x * dt);
-            attribute.setY(particle, attribute.getY(particle) + velocity.y * dt);
-            attribute.setZ(particle, attribute.getZ(particle) + velocity.z * dt);
-            velocity.y -= 2.4 * dt;
+            const at = particle * 3;
+            burst.positions[at] += velocity.x * dt;
+            burst.positions[at + 1] += velocity.y * dt;
+            burst.positions[at + 2] += velocity.z * dt;
+            velocity.y -= burst.style.gravity * dt;
         }
-        attribute.needsUpdate = true;
-        (burst.points.material as PointsMaterial).opacity = 1 - t;
+        burst.attribute.needsUpdate = true;
+
+        const twinkle =
+            burst.style.twinkle === 0
+                ? 1
+                : 0.7 + 0.3 * Math.sin(burst.age * burst.style.twinkle + burst.phase);
+        burst.fade.value = (1 - t) * twinkle;
     }
 }
 
 /** Light a torch (task kind "lamp") and register it for step 07's glow motes. */
 export function lightLamp(glass: Mesh, position: Vector3): void {
-    const material = glass.material as MeshLambertMaterial;
-    material.emissive.set(LIT_TORCH);
-    material.emissiveIntensity = 1.4;
+    // The dark unlit material is shared, so swap it rather than mutating it.
+    glass.material = createFlameMaterial(position.x * 1.7 + position.z * 0.9);
     glowEmitters.push(position.clone());
 }

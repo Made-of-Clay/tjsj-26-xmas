@@ -2,6 +2,7 @@ import { AmbientLight, DirectionalLight, DirectionalLightHelper } from 'three';
 import { config } from './config';
 import { getGui } from './getGui';
 import { getScene } from './getScene';
+import { isCompactDevice } from './helpers/responsiveness';
 
 export function addLights() {
     const gui = getGui();
@@ -16,7 +17,10 @@ export function addLights() {
     moonLight.position.set(...moonPosition);
     moonLight.target.position.set(0, 0, 0);
     moonLight.castShadow = true;
-    moonLight.shadow.mapSize.set(config.lighting.shadowMapSize, config.lighting.shadowMapSize);
+    const shadowSize = isCompactDevice()
+        ? config.performance.compactShadowMapSize
+        : config.lighting.shadowMapSize;
+    moonLight.shadow.mapSize.set(shadowSize, shadowSize);
     moonLight.shadow.camera.near = 0.5;
     moonLight.shadow.camera.far = 45;
     moonLight.shadow.camera.left = -config.lighting.shadowExtent;

@@ -108,6 +108,64 @@ export interface GameConfig {
     finale: {
         walkSpeed: number;
     };
+    audio: {
+        /** Master gain for the synthesized cues (0 = silent). */
+        volume: number;
+    };
+    vfx: {
+        snow: {
+            count: number;
+            compactCount: number;
+            /** Side length of the square the flakes wrap within, in world units. */
+            area: number;
+            height: number;
+            fallSpeed: number;
+            drift: number;
+            minSize: number;
+            maxSize: number;
+            color: string;
+            opacity: number;
+        };
+        motes: {
+            capacity: number;
+            /** New motes per second, per lit torch. */
+            spawnRate: number;
+            life: number;
+            riseSpeed: number;
+            size: number;
+            color: string;
+        };
+        flame: {
+            baseY: number;
+            height: number;
+            radius: number;
+            coreColor: string;
+            edgeColor: string;
+            intensity: number;
+            flickerSpeed: number;
+            wobble: number;
+        };
+        sky: {
+            radius: number;
+            topColor: string;
+            bottomColor: string;
+            starColor: string;
+            starCount: number;
+            starSize: number;
+            starBrightness: number;
+        };
+        bloom: {
+            threshold: number;
+            strength: number;
+            radius: number;
+            exposure: number;
+        };
+    };
+    performance: {
+        maxPixelRatio: number;
+        compactPixelRatio: number;
+        compactShadowMapSize: number;
+    };
     visual: {
         background: string;
     };
@@ -201,6 +259,61 @@ export const config: GameConfig = {
     },
     finale: {
         walkSpeed: 1.4,
+    },
+    audio: {
+        volume: 0.55,
+    },
+    vfx: {
+        snow: {
+            count: 1400,
+            compactCount: 650,
+            area: 20,
+            height: 8,
+            fallSpeed: 0.55,
+            drift: 0.22,
+            minSize: 0.018,
+            maxSize: 0.042,
+            color: '#c6d5ec',
+            opacity: 0.72,
+        },
+        motes: {
+            capacity: 160,
+            spawnRate: 5,
+            life: 2.8,
+            riseSpeed: 0.38,
+            size: 0.048,
+            color: '#ffb45e',
+        },
+        flame: {
+            baseY: 0.76,
+            height: 0.18,
+            radius: 0.065,
+            coreColor: '#ffd37a',
+            edgeColor: '#ff5a18',
+            intensity: 1.5,
+            flickerSpeed: 7,
+            wobble: 0.014,
+        },
+        sky: {
+            radius: 90,
+            topColor: '#050b1b',
+            bottomColor: '#1b2b47',
+            starColor: '#dce7ff',
+            starCount: 260,
+            starSize: 0.055,
+            starBrightness: 0.7,
+        },
+        bloom: {
+            threshold: 0.5,
+            strength: 1.2,
+            radius: 0.35,
+            exposure: 1.05,
+        },
+    },
+    performance: {
+        maxPixelRatio: 2,
+        compactPixelRatio: 1.5,
+        compactShadowMapSize: 1024,
     },
     visual: {
         background: '#0b1220',
