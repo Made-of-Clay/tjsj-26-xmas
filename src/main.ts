@@ -1,8 +1,11 @@
-import { Color, Group, PCFShadowMap, Timer, Vector3, WebGLRenderer } from 'three';
+import { Color, Group, PCFShadowMap, Timer, Vector3 } from 'three';
+import { WebGPURenderer } from 'three/webgpu';
 import Stats from 'stats.js';
 import './style.css';
 import { addLights } from './addLights';
 import { addHelpers } from './addHelpers';
+import { playClick, playLampChime, unlockAudio } from './audio/sfx';
+import { isCompactDevice } from './helpers/responsiveness';
 import { config } from './config';
 import { getScene } from './getScene';
 import { ProjectCamera } from './ProjectCamera';
@@ -20,13 +23,25 @@ import {
     completeTask,
     getTask,
     getTaskCounts,
+    getTasks,
     isTaskReachable,
     setTasks,
     taskEvents,
 } from './tasks/taskStore';
 import { scatterTasks } from './tasks/scatterTasks';
 import { createTaskObjects, type TaskObject } from './tasks/taskMeshes';
-import { lightLamp, resetEffects, spawnBurst, updateEffects } from './tasks/effects';
+import {
+    getGlowEmitters,
+    lightLamp,
+    resetEffects,
+    spawnBurst,
+    updateEffects,
+} from './tasks/effects';
+import { createGlowMotes } from './vfx/glowMotes';
+import { createNightSky } from './vfx/nightSky';
+import { createSnowfall } from './vfx/snowfall';
+import { createPostprocessing } from './vfx/postprocessing';
+import { addPerformanceGui } from './vfx/devGui';
 import { addWorldDevGui } from './world/devGui';
 import { generateWorld } from './world/generateWorld';
 import { disposeWorldGroup, renderWorld } from './world/renderWorld';
@@ -36,8 +51,18 @@ import { getWorld } from './world/worldStore';
 
 const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
-const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const compact = isCompactDevice();
+const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true });
+// TSL/Node materials need the renderer's backend ready before the first frame.
+await renderer.init();
+// Composer passes render in sequence; reset once per frame for an honest audit.
+renderer.info.autoReset = false;
+renderer.setPixelRatio(
+    Math.min(
+        window.devicePixelRatio,
+        compact ? config.performance.compactPixelRatio : config.performance.maxPixelRatio,
+    ),
+);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFShadowMap;
 const scene = getScene();
@@ -47,6 +72,11 @@ addLights();
 
 const camera = new ProjectCamera(canvas);
 scene.add(camera.instance);
+
+// ===== ✨ STEP 07: NIGHT SKY, SNOW, TORCH MOTES =====
+const sky = createNightSky(scene);
+const snow = createSnowfall(scene, compact ? config.vfx.snow.compactCount : config.vfx.snow.count);
+const motes = createGlowMotes(scene, getGlowEmitters);
 
 addHelpers();
 
@@ -61,18 +91,33 @@ scene.add(villager.object);
 loadAvatarRig()
     .then((rig) => villager.setRig(rig))
     .catch((error) => console.warn('avatar failed to load, keeping the placeholder', error));
-input.events.on('tile-clicked', ({ cell }) => villager.moveTo(cell));
+// Create/resume the audio context inside a real gesture; later cues need this.
+canvas.addEventListener('pointerdown', unlockAudio, { passive: true });
+input.events.on('tile-clicked', ({ cell }) => {
+    playClick();
+    villager.moveTo(cell);
+});
 input.events.on('task-clicked', ({ cell, taskId }) => {
     const task = getTask(taskId);
     if (!task || task.state === 'done') return;
     // Already beside it (or standing on it): clear it now; else walk over first.
+    playClick();
     if (isTaskReachable(villager.cell, task)) completeTask(taskId);
     else villager.moveAdjacentTo({ cell, taskId });
 });
 
-// Villager reached a task spot -> clear/lights it.
-villager.events.on('arrived', ({ taskId }) => {
-    if (taskId) completeTask(taskId);
+// Villager reached a task spot -> clear/lights it. Walking onto a task tile by
+// accident (a plain tile click) clears it too, so the avatar never just stands
+// on an unlit torch.
+villager.events.on('arrived', ({ taskId, cell }) => {
+    if (taskId) {
+        completeTask(taskId);
+        return;
+    }
+    const standingTask = getTasks().find(
+        (task) => task.state === 'pending' && task.cell.x === cell.x && task.cell.z === cell.z,
+    );
+    if (standingTask) completeTask(standingTask.id);
 });
 
 taskEvents.on('task-completed', (task) => {
@@ -82,6 +127,7 @@ taskEvents.on('task-completed', (task) => {
     const position = new Vector3(at.x, at.y, at.z);
     if (task.kind === 'lamp' && object.glass) {
         lightLamp(object.glass, position);
+        playLampChime();
     } else {
         object.root.visible = false; // mesh removal for snow/brambles
     }
@@ -98,6 +144,7 @@ const hud = createHud();
 // ===== 🌟 FINALE (step 05) =====
 const finale = new Finale(scene, camera);
 finale.events.on('finale-started', () => hud.showSkipHint());
+finale.events.on('star-brightness', (value) => sky.setStarBrightness(value));
 
 // The ending card shows the swaddled baby. Its tiny renderer is built lazily on
 // the first ending, so nothing is allocated (or drawn) until the finale plays.
@@ -141,6 +188,8 @@ function rebuildWorld(seed: number) {
     taskObjects = built.objects;
     setTasks(tasks);
     resetEffects();
+    motes.reset();
+    sky.setStarBrightness(0);
     finale.reset();
     input.setWorldRoot(worldRoot.add(taskRoot));
     hud.reset();
@@ -158,7 +207,13 @@ addFinaleDevGui(finale);
 
 // ===== 📈 STATS & CLOCK =====
 const stats = new Stats();
+stats.dom.style.display = import.meta.env.DEV && !compact ? 'block' : 'none';
 document.body.appendChild(stats.dom);
+const perfGui = addPerformanceGui(renderer, stats);
+const post = createPostprocessing(renderer, scene, camera.instance);
+// Size renderer/camera/post to actual drawing-buffer pixels before first frame.
+camera.tick(renderer);
+post.setSize(canvas.width, canvas.height);
 
 const timer = new Timer();
 timer.connect(document);
@@ -169,15 +224,21 @@ function tick(timestamp: number) {
     stats.begin();
 
     timer.update(timestamp);
-    camera.tick(renderer);
+    const dt = timer.getDelta();
+    if (camera.tick(renderer)) post.setSize(canvas.width, canvas.height);
     input.update();
-    villager.update(timer.getDelta());
-    updateEffects(timer.getDelta(), scene);
-    finale.update(timer.getDelta());
-    if (showBabyPortrait && babyPortrait) babyPortrait.update(timer.getDelta());
+    villager.update(dt);
+    updateEffects(dt);
+    sky.update(dt);
+    snow.update(dt);
+    motes.update(dt);
+    finale.update(dt);
+    if (showBabyPortrait && babyPortrait) babyPortrait.update(dt);
 
-    renderer.render(scene, camera.instance);
+    renderer.info.reset();
+    post.render();
     stats.end();
+    perfGui.update();
 }
 
 tick(0);

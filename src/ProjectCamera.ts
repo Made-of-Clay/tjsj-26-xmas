@@ -1,4 +1,5 @@
-import { OrthographicCamera, Vector3, WebGLRenderer } from 'three';
+import { OrthographicCamera, Vector3 } from 'three';
+import type { Renderer } from 'three/webgpu';
 import { config } from './config';
 import { resizeRendererToDisplaySize } from './helpers/responsiveness';
 
@@ -96,9 +97,10 @@ export class ProjectCamera {
         this.instance.updateProjectionMatrix();
     }
 
-    tick(renderer: WebGLRenderer): void {
-        if (resizeRendererToDisplaySize(renderer)) {
-            this.resize(this.#canvas.clientWidth, this.#canvas.clientHeight);
-        }
+    /** Returns true when the canvas resized, so postprocessing can follow. */
+    tick(renderer: Renderer): boolean {
+        const resized = resizeRendererToDisplaySize(renderer);
+        if (resized) this.resize(this.#canvas.clientWidth, this.#canvas.clientHeight);
+        return resized;
     }
 }

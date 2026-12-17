@@ -9,20 +9,20 @@
  */
 export const copy = {
     /** HUD-SLOT: title card headline (top centre). */
-    title: 'TODO(copy)',
+    title: 'TODO(title)',
     /** HUD-SLOT: title card line under the headline. */
-    subtitle: 'TODO(copy)',
+    subtitle: 'TODO(subtitle)',
     /** HUD-SLOT: label before the snow counter, e.g. "Snow cleared". */
-    snowLabel: 'TODO(copy)',
+    snowLabel: 'TODO(snow)',
     /** HUD-SLOT: label before the lamp counter, e.g. "Lamps lit". */
-    lampsLabel: 'TODO(copy)',
+    lampsLabel: 'TODO(torches)',
     /** HUD-SLOT: finale card headline (shown when all tasks complete). */
     finaleTitle: 'Isaiah 9:6',
     /** HUD-SLOT: finale card body — the verse under the swaddled baby. */
     finaleBody:
         '“For unto us a child is born, unto us a son is given: and the government shall be upon his shoulder: and his name shall be called Wonderful, Counsellor, The mighty God, The everlasting Father, The Prince of Peace.”',
     /** HUD-SLOT: credits line (bottom corner). */
-    credits: 'TODO(copy)',
+    credits: 'TODO(credits)',
     /** HUD-SLOT: cutscene skip hint, e.g. "press space to skip". */
-    skipHint: 'TODO(copy)',
+    skipHint: 'TODO(skip)',
 } as const;

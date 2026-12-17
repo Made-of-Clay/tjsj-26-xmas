@@ -24,6 +24,8 @@ export interface FinaleEvents {
     'finale-started': void;
     /** Family arrived, star lit — banner time. Fires once per run or skip. */
     'finale-complete': void;
+    /** Reveal ramp 0→1; step 07's sky stars brighten with the guiding star. */
+    'star-brightness': number;
 }
 
 type FinaleState = 'idle' | 'walking' | 'revealing' | 'done';
@@ -159,6 +161,7 @@ export class Finale {
         this.#elapsed = 0;
         this.#revealAge = 0;
         this.#state = 'walking';
+        this.events.emit('star-brightness', 0);
         this.events.emit('finale-started', undefined);
     }
 
@@ -178,6 +181,7 @@ export class Finale {
         this.#starMaterial.emissiveIntensity = 0;
         this.#starMaterial.opacity = 0;
         this.#glow.intensity = 0;
+        this.events.emit('star-brightness', 0);
         if (this.#state !== 'idle') {
             this.#camera.setFocus(this.#preFocus);
             this.#camera.setZoom(this.#preZoom);
@@ -242,6 +246,7 @@ export class Finale {
         // Star and warm glow ramp with a soft ease as the family arrives.
         this.#starMaterial.emissiveIntensity = STAR.intensity * t;
         this.#starMaterial.opacity = t;
+        this.events.emit('star-brightness', t);
 
         const pulse =
             this.#revealAge < 2
@@ -258,6 +263,7 @@ export class Finale {
         this.#starMaterial.emissiveIntensity = STAR.intensity;
         this.#starMaterial.opacity = 1;
         this.#glow.intensity = GLOW.settle;
+        this.events.emit('star-brightness', 1);
         config.movement.speed = this.#normalSpeed;
         this.#state = 'done';
         this.events.emit('finale-complete', undefined);

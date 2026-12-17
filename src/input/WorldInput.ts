@@ -1,5 +1,6 @@
 import { Raycaster, Vector2, type Object3D, type Scene } from 'three';
 import { config } from '../config';
+import { getTasks } from '../tasks/taskStore';
 import type { ProjectCamera } from '../ProjectCamera';
 import { cellAt, cellToWorld } from '../world/grid';
 import type { GridCell, Vec2 } from '../world/types';
@@ -257,7 +258,19 @@ export class WorldInput {
             const nodeTask = node.userData.taskId as string | undefined;
             if (nodeTask && !taskId) taskId = nodeTask;
             if (spot) {
-                return { cell: cellAt(world, spot.x, spot.z), taskId };
+                const cell = cellAt(world, spot.x, spot.z);
+                // The torch mesh is tiny: also treat a click on its whole tile
+                // as a click on the pending task standing there.
+                if (!taskId) {
+                    const task = getTasks().find(
+                        (entry) =>
+                            entry.state === 'pending' &&
+                            entry.cell.x === cell.x &&
+                            entry.cell.z === cell.z,
+                    );
+                    if (task) taskId = task.id;
+                }
+                return { cell, taskId };
             }
             node = node.parent;
         }
