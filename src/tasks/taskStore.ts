@@ -5,7 +5,7 @@ export type GameState = 'playing' | 'complete';
 
 export interface TaskEvents {
     'task-completed': Task;
-    /** Every core task (snow, brambles, lamps) is done — step 05's cue. */
+    /** All required tasks (snow + lamps) are done — step 05's cue. Brambles are bonus. */
     'all-tasks-complete': void;
 }
 
@@ -45,7 +45,15 @@ export function isTaskReachable(villagerCell: { x: number; z: number }, task: Ta
     return Math.max(dx, dz) <= 1;
 }
 
-/** Mark a task done. Emits `task-completed`, then `all-tasks-complete` on the last one. */
+export function isRequiredTask(task: Task): boolean {
+    return task.kind !== 'bramble';
+}
+
+function requiredTasks(): Task[] {
+    return tasks.filter(isRequiredTask);
+}
+
+/** Mark a task done. Emits `task-completed`, then `all-tasks-complete` when required tasks are done. */
 export function completeTask(id: string): Task | null {
     if (gameState === 'complete') return null;
     const task = getTask(id);
@@ -54,7 +62,8 @@ export function completeTask(id: string): Task | null {
     task.state = 'done';
     events.emit('task-completed', task);
 
-    if (tasks.every((entry) => entry.state === 'done')) {
+    const required = requiredTasks();
+    if (required.length > 0 && required.every((entry) => entry.state === 'done')) {
         gameState = 'complete';
         events.emit('all-tasks-complete', undefined);
     }
@@ -64,15 +73,23 @@ export function completeTask(id: string): Task | null {
 export interface TaskCounts {
     done: number;
     total: number;
+    /** Required tasks only (snow + lamps). Brambles are bonus. */
+    requiredDone: number;
+    requiredTotal: number;
     snow: { done: number; total: number };
     lamps: { done: number; total: number };
+    brambles: { done: number; total: number };
 }
 
 export function getTaskCounts(): TaskCounts {
     const done = tasks.filter((task) => task.state === 'done');
+    const required = tasks.filter(isRequiredTask);
+    const requiredDone = required.filter((task) => task.state === 'done');
     return {
         done: done.length,
         total: tasks.length,
+        requiredDone: requiredDone.length,
+        requiredTotal: required.length,
         snow: {
             done: done.filter((task) => task.kind === 'snow').length,
             total: tasks.filter((task) => task.kind === 'snow').length,
@@ -80,6 +97,10 @@ export function getTaskCounts(): TaskCounts {
         lamps: {
             done: done.filter((task) => task.kind === 'lamp').length,
             total: tasks.filter((task) => task.kind === 'lamp').length,
+        },
+        brambles: {
+            done: done.filter((task) => task.kind === 'bramble').length,
+            total: tasks.filter((task) => task.kind === 'bramble').length,
         },
     };
 }

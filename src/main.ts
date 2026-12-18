@@ -19,15 +19,7 @@ import { createHud } from './hud/hud';
 import { Finale } from './finale/finale';
 import { createBabyPortrait, type BabyPortrait } from './finale/babyPortrait';
 import { addFinaleDevGui } from './finale/devGui';
-import {
-    completeTask,
-    getTask,
-    getTaskCounts,
-    getTasks,
-    isTaskReachable,
-    setTasks,
-    taskEvents,
-} from './tasks/taskStore';
+import { completeTask, getTask, getTaskCounts, setTasks, taskEvents } from './tasks/taskStore';
 import { scatterTasks } from './tasks/scatterTasks';
 import { createTaskObjects, type TaskObject } from './tasks/taskMeshes';
 import {
@@ -48,6 +40,16 @@ import { disposeWorldGroup, renderWorld } from './world/renderWorld';
 import { setWorld } from './world/worldStore';
 import { cellToWorld } from './world/grid';
 import { getWorld } from './world/worldStore';
+import type { Vec2 } from './world/types';
+import { getStandSpots, isStandSpot } from './game/interaction';
+import {
+    addMoves,
+    computeGreedyTourPar,
+    getScoreSummary,
+    recordCompletion,
+    refundMoves,
+    resetScore,
+} from './game/scoreStore';
 
 const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
@@ -91,52 +93,6 @@ scene.add(villager.object);
 loadAvatarRig()
     .then((rig) => villager.setRig(rig))
     .catch((error) => console.warn('avatar failed to load, keeping the placeholder', error));
-// Create/resume the audio context inside a real gesture; later cues need this.
-canvas.addEventListener('pointerdown', unlockAudio, { passive: true });
-input.events.on('tile-clicked', ({ cell }) => {
-    playClick();
-    villager.moveTo(cell);
-});
-input.events.on('task-clicked', ({ cell, taskId }) => {
-    const task = getTask(taskId);
-    if (!task || task.state === 'done') return;
-    // Already beside it (or standing on it): clear it now; else walk over first.
-    playClick();
-    if (isTaskReachable(villager.cell, task)) completeTask(taskId);
-    else villager.moveAdjacentTo({ cell, taskId });
-});
-
-// Villager reached a task spot -> clear/lights it. Walking onto a task tile by
-// accident (a plain tile click) clears it too, so the avatar never just stands
-// on an unlit torch.
-villager.events.on('arrived', ({ taskId, cell }) => {
-    if (taskId) {
-        completeTask(taskId);
-        return;
-    }
-    const standingTask = getTasks().find(
-        (task) => task.state === 'pending' && task.cell.x === cell.x && task.cell.z === cell.z,
-    );
-    if (standingTask) completeTask(standingTask.id);
-});
-
-taskEvents.on('task-completed', (task) => {
-    const object = taskObjects.get(task.id);
-    if (!object) return;
-    const at = cellToWorld(getWorld(), task.cell);
-    const position = new Vector3(at.x, at.y, at.z);
-    if (task.kind === 'lamp' && object.glass) {
-        lightLamp(object.glass, position);
-        playLampChime();
-    } else {
-        object.root.visible = false; // mesh removal for snow/brambles
-    }
-    spawnBurst(scene, position, task.kind);
-    hud.update(getTaskCounts());
-});
-
-// Step 05: the cutscene owns the banner from here on.
-taskEvents.on('all-tasks-complete', () => finale.start());
 
 // ===== 📋 TASKS (step 04) =====
 const hud = createHud();
@@ -150,7 +106,172 @@ finale.events.on('star-brightness', (value) => sky.setStarBrightness(value));
 // the first ending, so nothing is allocated (or drawn) until the finale plays.
 let babyPortrait: BabyPortrait | null = null;
 let showBabyPortrait = false;
+let scoreRecorded = false;
+
+function updateHud(): void {
+    hud.update(getTaskCounts(), getScoreSummary());
+}
+
+function refreshSelectionHighlight(): void {
+    if (!selectedTaskId) {
+        input.highlight.setSelection(null, []);
+        return;
+    }
+    const task = getTask(selectedTaskId);
+    if (!task || task.state === 'done') {
+        selectedTaskId = null;
+        input.highlight.setSelection(null, []);
+        return;
+    }
+    const world = getWorld();
+    input.highlight.setSelection(
+        cellToWorld(world, task.cell),
+        getStandSpots(task).map((spot) => cellToWorld(world, spot)),
+    );
+}
+
+function clearSelection(): void {
+    selectedTaskId = null;
+    refreshSelectionHighlight();
+}
+
+function selectTask(taskId: string): void {
+    const task = getTask(taskId);
+    if (!task || task.state === 'done') {
+        clearSelection();
+        return;
+    }
+    selectedTaskId = taskId;
+    refreshSelectionHighlight();
+}
+
+function tryInteractWithTask(taskId: string): boolean {
+    const task = getTask(taskId);
+    if (!task || task.state === 'done') return false;
+    if (!isStandSpot(task, villager.cell)) return false;
+    completeTask(taskId);
+    // After interacting, deselect (it will also clear on task completion).
+    if (selectedTaskId === taskId) clearSelection();
+    return true;
+}
+
+function handleTaskClick(taskId: string): void {
+    const task = getTask(taskId);
+    if (!task || task.state === 'done') {
+        clearSelection();
+        return;
+    }
+
+    // Standing in a valid stand tile: interact immediately (no selection required).
+    if (tryInteractWithTask(taskId)) {
+        playClick();
+        return;
+    }
+
+    // Clicked the already-selected object: deselect.
+    if (selectedTaskId === taskId) {
+        playClick();
+        clearSelection();
+        return;
+    }
+
+    // Otherwise select and show valid stand tiles (no movement).
+    playClick();
+    selectTask(taskId);
+}
+
+function isSameCell(a: Vec2, b: Vec2): boolean {
+    return a.x === b.x && a.z === b.z;
+}
+
+function handleTileClick(cell: { x: number; z: number }): void {
+    const target = { x: cell.x, z: cell.z };
+    // Clicking current tile doesn't count/move.
+    if (isSameCell(villager.cell, target)) return;
+
+    // Move command (keeps selection). Blocked/unreachable => ignored (no count).
+    const result = villager.moveTo(target);
+    if (!result.started) return;
+
+    addMoves(result.steps);
+    playClick();
+    updateHud();
+}
+
+function createRecenterButton(): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'hud-recenter';
+    button.title = 'Recenter on villager';
+    button.setAttribute('aria-label', 'Recenter on villager');
+    button.textContent = '◎';
+    button.addEventListener('pointerdown', (event) => {
+        event.stopPropagation();
+    });
+    button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        camera.setFocus(new Vector3(villager.object.position.x, 0, villager.object.position.z));
+    });
+    document.body.appendChild(button);
+    return button;
+}
+
+const recenterButton = createRecenterButton();
+
+let selectedTaskId: string | null = null;
+
+// Create/resume the audio context inside a real gesture; later cues need this.
+canvas.addEventListener('pointerdown', unlockAudio, { passive: true });
+
+input.events.on('tile-clicked', ({ cell }) => {
+    handleTileClick(cell);
+});
+input.events.on('task-clicked', ({ taskId }) => {
+    handleTaskClick(taskId);
+});
+
+window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+        clearSelection();
+    }
+});
+
+// Villager reached a destination. No auto-interaction: player must click object again.
+villager.events.on('arrived', () => {
+    // Selection highlight stays (stand spots may still be valid).
+    refreshSelectionHighlight();
+});
+
+taskEvents.on('task-completed', (task) => {
+    const object = taskObjects.get(task.id);
+    if (!object) return;
+    const at = cellToWorld(getWorld(), task.cell);
+    const position = new Vector3(at.x, at.y, at.z);
+    if (task.kind === 'lamp' && object.glass) {
+        lightLamp(object.glass, position);
+        playLampChime();
+    } else {
+        object.root.visible = false; // mesh removal for snow/brambles
+        // Raycaster ignores `visible`: mark it non-pickable so clicks fall
+        // through to the tile mesh underneath (else cleared spots eat clicks).
+        object.root.userData.pickable = false;
+        if (worldRoot) input.setWorldRoot(worldRoot);
+    }
+    spawnBurst(scene, position, task.kind);
+    if (task.kind === 'bramble') {
+        refundMoves(2);
+    }
+    if (selectedTaskId === task.id) clearSelection();
+    else refreshSelectionHighlight();
+    updateHud();
+});
+
 finale.events.on('finale-complete', () => {
+    if (!scoreRecorded) {
+        scoreRecorded = true;
+        recordCompletion();
+    }
+    const summary = getScoreSummary();
     if (!babyPortrait) {
         try {
             babyPortrait = createBabyPortrait();
@@ -159,8 +280,10 @@ finale.events.on('finale-complete', () => {
         }
     }
     showBabyPortrait = babyPortrait !== null;
-    hud.showFinale(babyPortrait?.canvas);
+    hud.showFinale(summary, babyPortrait?.canvas);
 });
+
+taskEvents.on('all-tasks-complete', () => finale.start());
 const skipKeys = new Set(['Space', 'Enter', 'Escape']);
 document.addEventListener('keydown', (event) => {
     if (skipKeys.has(event.code)) finale.skip();
@@ -192,12 +315,25 @@ function rebuildWorld(seed: number) {
     sky.setStarBrightness(0);
     finale.reset();
     input.setWorldRoot(worldRoot.add(taskRoot));
+
+    const par = computeGreedyTourPar();
+    resetScore(par);
+    clearSelection();
     hud.reset();
     showBabyPortrait = false;
-    hud.update(getTaskCounts());
+    scoreRecorded = false;
+    updateHud();
 
     villager.spawn(world.gate, world.gateDir);
-    console.info(`[world] seed ${world.seed} — gate`, world.gate, 'stable', world.stable);
+    camera.setFocus(new Vector3(0, 0, 0));
+    console.info(
+        `[world] seed ${world.seed} — gate`,
+        world.gate,
+        'stable',
+        world.stable,
+        'par',
+        par,
+    );
 }
 
 rebuildWorld(config.seed);
@@ -226,7 +362,7 @@ function tick(timestamp: number) {
     timer.update(timestamp);
     const dt = timer.getDelta();
     camera.tick(renderer);
-    input.update();
+    input.update(dt);
     villager.update(dt);
     updateEffects(dt);
     sky.update(dt);
@@ -242,3 +378,5 @@ function tick(timestamp: number) {
 }
 
 tick(0);
+
+void recenterButton;

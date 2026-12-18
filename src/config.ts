@@ -70,6 +70,10 @@ export interface GameConfig {
         distance: number;
         near: number;
         far: number;
+        /** Max X/Z distance the camera focus may pan from origin. */
+        panLimit: number;
+        /** Keyboard pan speed in world units per second. */
+        panKeySpeed: number;
         /**
          * Initial zoom by the smaller viewport dimension (CSS px).
          * The first entry whose maxViewport covers it wins; larger screens
@@ -240,6 +244,8 @@ export const config: GameConfig = {
         distance: 40,
         near: 0.1,
         far: 200,
+        panLimit: 8.5,
+        panKeySpeed: 6,
         initialZoomByViewport: [
             { maxViewport: 480, zoom: 1.15 },
             { maxViewport: 720, zoom: 1.08 },

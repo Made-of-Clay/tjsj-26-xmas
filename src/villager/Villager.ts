@@ -17,6 +17,13 @@ export interface VillagerArrival {
     taskId: string | null;
 }
 
+export interface VillagerMoveResult {
+    started: boolean;
+    /** Tile steps in the path (0 when already there / no-op). */
+    steps: number;
+    reason?: 'same-cell' | 'blocked' | 'no-path';
+}
+
 export interface VillagerFacing {
     cell: Vec2;
     dir: Dir;
@@ -227,6 +234,23 @@ export class Villager {
         return this.#facing;
     }
 
+    /**
+     * Turn to face a cell (e.g. the manger at the end of a cutscene). `immediate`
+     * snaps the visual yaw too, for cases where no further update() ticks run.
+     */
+    faceToward(cell: Vec2, immediate = false): void {
+        const dir = directionFromDelta(cell.x - this.#cell.x, cell.z - this.#cell.z);
+        if (dir === null) return;
+        if (immediate) {
+            this.#facing = dir;
+            this.#yaw = YAW_BY_DIR[dir];
+            this.#targetYaw = YAW_BY_DIR[dir];
+        } else {
+            this.#setFacing(dir);
+        }
+        if (this.#route === null) this.#syncTransform(0);
+    }
+
     get isMoving(): boolean {
         return this.#route !== null;
     }
@@ -248,22 +272,32 @@ export class Villager {
         this.#syncTransform(0);
     }
 
-    /** Walk to any tile. Unwalkable/blocked tiles (houses, uncleared tasks) are approached from beside. */
-    moveTo(cell: Vec2): boolean {
+    /**
+     * Walk to a walkable, unblocked tile. Returns steps for the command-count
+     * (tile-steps) score; blocked/unreachable/same-cell moves are no-ops.
+     */
+    moveTo(cell: Vec2): VillagerMoveResult {
         const world = getWorld();
         const goal = cellAt(world, cell.x, cell.z);
         const target = { x: goal.x, z: goal.z };
-        let approach = target;
 
-        if (!goal.walkable || isCellBlockedByPendingTask(goal.x, goal.z)) {
-            const beside = this.#nearestApproach(target);
-            if (!beside) return false;
-            approach = beside;
+        if (this.#cell.x === goal.x && this.#cell.z === goal.z && !this.#route) {
+            return { started: false, steps: 0, reason: 'same-cell' };
         }
 
-        const path = findWalkPath(world, this.#cell, approach, isCellBlockedByPendingTask);
-        if (!path) return false;
-        return this.#startRoute(path, { approach, target, taskId: null });
+        if (!goal.walkable || isCellBlockedByPendingTask(goal.x, goal.z)) {
+            return { started: false, steps: 0, reason: 'blocked' };
+        }
+
+        const path = findWalkPath(world, this.#cell, target, isCellBlockedByPendingTask);
+        if (!path) return { started: false, steps: 0, reason: 'no-path' };
+        const steps = Math.max(0, path.length - 1);
+        if (steps === 0) {
+            this.#cell = { x: target.x, z: target.z };
+            return { started: false, steps: 0, reason: 'same-cell' };
+        }
+        const started = this.#startRoute(path, { approach: target, target, taskId: null });
+        return { started, steps: started ? steps : 0, reason: started ? undefined : 'no-path' };
     }
 
     /** Walk to a walkable tile beside a task, then face it (step 04's hook). */
@@ -378,25 +412,6 @@ export class Villager {
             target: arrival ? { ...arrival.target } : null,
             taskId: arrival?.taskId ?? null,
         });
-    }
-
-    #nearestApproach(target: Vec2): Vec2 | null {
-        const world = getWorld();
-        const goal = cellAt(world, target.x, target.z);
-        const candidates = neighboursOf(world, goal)
-            .filter(({ cell }) => cell.walkable && !isCellBlockedByPendingTask(cell.x, cell.z))
-            .map(({ cell }) => ({
-                cell,
-                path: findWalkPath(world, this.#cell, cell, isCellBlockedByPendingTask),
-            }))
-            .filter((entry): entry is { cell: GridCell; path: GridCell[] } => entry.path !== null)
-            .sort((a, b) => {
-                const byLength = a.path.length - b.path.length;
-                if (byLength !== 0) return byLength;
-                return distance(this.#position, a.cell) - distance(this.#position, b.cell);
-            });
-        const best = candidates[0];
-        return best ? { x: best.cell.x, z: best.cell.z } : null;
     }
 
     #cellAtPosition(world: WorldGrid): GridCell {

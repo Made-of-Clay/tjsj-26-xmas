@@ -18,7 +18,7 @@ function initialZoom(width: number, height: number): number {
 }
 
 /**
- * Fixed-angle isometric camera. Zoom only: no rotate, no pan.
+ * Fixed-angle isometric camera. Zoom + pan only: no rotate, no tumble.
  * The frustum guarantees the smaller viewport dimension spans
  * `config.camera.baseViewSpan` world units at zoom 1.
  */
@@ -26,7 +26,7 @@ export class ProjectCamera {
     instance: OrthographicCamera;
     #canvas: HTMLCanvasElement;
     #zoom: number;
-    /** World point the view centres on; origin until a scripted drift moves it. */
+    /** World point the view centres on; origin until moved by pan/drift. */
     #focus = new Vector3();
     /** Camera offset from the focus, fixed by the isometric direction. */
     #offset = new Vector3();
@@ -70,17 +70,48 @@ export class ProjectCamera {
     }
 
     /**
-     * Recentre the view without changing the isometric angle. Step 05's
-     * scripted drift uses this; player controls stay zoom-only.
+     * Recentre the view without changing the isometric angle. Used for
+     * scripted drift and the recenter button.
      */
     setFocus(focus: Vector3): void {
         this.#focus.copy(focus);
+        this.#clampFocus();
         this.instance.position.copy(this.#focus).add(this.#offset);
         this.instance.lookAt(this.#focus);
     }
 
     getFocus(): Vector3 {
         return this.#focus.clone();
+    }
+
+    /** Pan in screen-pixel space (drag delta). Positive dx moves view with pointer. */
+    panByPixels(dx: number, dy: number): void {
+        if (dx === 0 && dy === 0) return;
+        const width = Math.max(1, this.#canvas.clientWidth);
+        const height = Math.max(1, this.#canvas.clientHeight);
+        const worldPerPixelX =
+            (this.instance.right - this.instance.left) / (this.instance.zoom * width);
+        const worldPerPixelY =
+            (this.instance.top - this.instance.bottom) / (this.instance.zoom * height);
+
+        // Camera local axes in world space.
+        const right = new Vector3();
+        const up = new Vector3();
+        this.instance.matrixWorld.extractBasis(right, up, new Vector3());
+        // Move focus opposite to pointer drag so the world follows the pointer.
+        this.#focus.addScaledVector(right, -dx * worldPerPixelX);
+        this.#focus.addScaledVector(up, dy * worldPerPixelY);
+        this.#clampFocus();
+        this.instance.position.copy(this.#focus).add(this.#offset);
+        this.instance.lookAt(this.#focus);
+    }
+
+    #clampFocus(): void {
+        const limit = config.camera.panLimit;
+        this.#focus.x = Math.max(-limit, Math.min(limit, this.#focus.x));
+        this.#focus.z = Math.max(-limit, Math.min(limit, this.#focus.z));
+        // keep y at 0 (ground plane focus)
+        this.#focus.y = 0;
     }
 
     resize(width: number, height: number): void {
@@ -95,6 +126,9 @@ export class ProjectCamera {
         this.instance.bottom = -worldHeight / 2;
         this.instance.zoom = this.#zoom;
         this.instance.updateProjectionMatrix();
+        this.#clampFocus();
+        this.instance.position.copy(this.#focus).add(this.#offset);
+        this.instance.lookAt(this.#focus);
     }
 
     /** Returns true when the canvas resized, so postprocessing can follow. */

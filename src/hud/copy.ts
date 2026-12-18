@@ -16,6 +16,8 @@ export const copy = {
     snowLabel: 'Snow Piles',
     /** HUD-SLOT: label before the lamp counter, e.g. "Lamps lit". */
     lampsLabel: 'Lit Torches',
+    /** HUD-SLOT: label before the move counter. */
+    movesLabel: 'Steps',
     /** HUD-SLOT: finale card headline (shown when all tasks complete). */
     finaleTitle: 'Isaiah 9:6',
     /** HUD-SLOT: finale card body — the verse under the swaddled baby. */
