@@ -4,7 +4,8 @@ import Stats from 'stats.js';
 import './style.css';
 import { addLights } from './addLights';
 import { addHelpers } from './addHelpers';
-import { playClick, playLampChime, unlockAudio } from './audio/sfx';
+import { playClick, playLampChime, unlockAudio, isMuted, setMuted } from './audio/sfx';
+import { startAmbientMusic, syncAmbientMusic } from './audio/music';
 import { isCompactDevice } from './helpers/responsiveness';
 import { config } from './config';
 import { getScene } from './getScene';
@@ -16,6 +17,8 @@ import { loadAvatarRig } from './villager/avatarFigure';
 import { addVillagerDevGui } from './villager/devGui';
 import { setVillager } from './villager/villagerStore';
 import { createHud } from './hud/hud';
+import { copy } from './hud/copy';
+import { createTutorial } from './hud/tutorial';
 import { Finale } from './finale/finale';
 import { createBabyPortrait, type BabyPortrait } from './finale/babyPortrait';
 import { addFinaleDevGui } from './finale/devGui';
@@ -37,9 +40,8 @@ import { addPerformanceGui } from './vfx/devGui';
 import { addWorldDevGui } from './world/devGui';
 import { generateWorld } from './world/generateWorld';
 import { disposeWorldGroup, renderWorld } from './world/renderWorld';
-import { setWorld } from './world/worldStore';
+import { setWorld, getWorld } from './world/worldStore';
 import { cellToWorld } from './world/grid';
-import { getWorld } from './world/worldStore';
 import type { Vec2 } from './world/types';
 import { getStandSpots, isStandSpot } from './game/interaction';
 import {
@@ -96,6 +98,7 @@ loadAvatarRig()
 
 // ===== 📋 TASKS (step 04) =====
 const hud = createHud();
+hud.onNewGame(() => newRandomTown());
 
 // ===== 🌟 FINALE (step 05) =====
 const finale = new Finale(scene, camera);
@@ -198,25 +201,80 @@ function handleTileClick(cell: { x: number; z: number }): void {
     updateHud();
 }
 
-function createRecenterButton(): HTMLButtonElement {
+function randomSeed(): number {
+    return Math.floor(Math.random() * 1_000_000_000);
+}
+
+let followPlayer = true;
+let gameStarted = false;
+const tutorial = createTutorial();
+
+function focusOnVillager(): void {
+    camera.setFocus(new Vector3(villager.object.position.x, 0, villager.object.position.z));
+}
+
+function createHudButton(label: string, className: string, onClick: () => void): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'hud-recenter';
-    button.title = 'Recenter on villager';
-    button.setAttribute('aria-label', 'Recenter on villager');
-    button.textContent = '◎';
-    button.addEventListener('pointerdown', (event) => {
-        event.stopPropagation();
-    });
+    button.className = className;
+    button.textContent = label;
+    button.addEventListener('pointerdown', (event) => event.stopPropagation());
     button.addEventListener('click', (event) => {
         event.stopPropagation();
-        camera.setFocus(new Vector3(villager.object.position.x, 0, villager.object.position.z));
+        onClick();
     });
     document.body.appendChild(button);
     return button;
 }
 
-const recenterButton = createRecenterButton();
+function syncFollowButton(): void {
+    followButton.textContent = followPlayer ? copy.followOnLabel : copy.followOffLabel;
+    followButton.title = followPlayer ? 'Camera follows player (click to disable)' : 'Camera free (click to follow player)';
+    followButton.setAttribute('aria-pressed', String(followPlayer));
+}
+
+function setFollowPlayer(value: boolean): void {
+    followPlayer = value;
+    if (followPlayer) focusOnVillager();
+    syncFollowButton();
+}
+
+const followButton = createHudButton(copy.followOnLabel, 'hud-recenter hud-follow', () => {
+    setFollowPlayer(!followPlayer);
+});
+followButton.setAttribute('aria-label', 'Stay focused on player');
+
+function syncMuteButton(): void {
+    muteButton.textContent = isMuted() ? copy.muteOffLabel : copy.muteOnLabel;
+    muteButton.title = isMuted() ? 'Unmute sound' : 'Mute sound';
+    muteButton.setAttribute('aria-pressed', String(isMuted()));
+}
+
+const muteButton = createHudButton(copy.muteOnLabel, 'hud-recenter hud-mute', () => {
+    setMuted(!isMuted());
+    if (!isMuted() && gameStarted) {
+        unlockAudio();
+        startAmbientMusic();
+    }
+    syncAmbientMusic();
+    syncMuteButton();
+});
+muteButton.setAttribute('aria-label', 'Mute sound');
+
+const newTownButton = createHudButton(copy.newTownButton, 'hud-recenter hud-new-town', () => {
+    newRandomTown();
+});
+newTownButton.setAttribute('aria-label', 'New town');
+newTownButton.title = 'Start a new random town';
+
+const tutorialButton = createHudButton(copy.tutorialButton, 'hud-recenter hud-tutorial', () => {
+    tutorial.open(0);
+});
+tutorialButton.setAttribute('aria-label', 'Show tutorial');
+tutorialButton.title = 'Show tutorial';
+
+syncFollowButton();
+syncMuteButton();
 
 let selectedTaskId: string | null = null;
 
@@ -228,6 +286,12 @@ input.events.on('tile-clicked', ({ cell }) => {
 });
 input.events.on('task-clicked', ({ taskId }) => {
     handleTaskClick(taskId);
+});
+input.events.on('camera-manipulated', () => {
+    if (followPlayer && finale.state === 'idle') {
+        followPlayer = false;
+        syncFollowButton();
+    }
 });
 
 window.addEventListener('keydown', (event) => {
@@ -283,7 +347,12 @@ finale.events.on('finale-complete', () => {
     hud.showFinale(summary, babyPortrait?.canvas);
 });
 
-taskEvents.on('all-tasks-complete', () => finale.start());
+taskEvents.on('all-tasks-complete', () => {
+    // Let finale own camera drift.
+    followPlayer = false;
+    syncFollowButton();
+    finale.start();
+});
 const skipKeys = new Set(['Space', 'Enter', 'Escape']);
 document.addEventListener('keydown', (event) => {
     if (skipKeys.has(event.code)) finale.skip();
@@ -326,6 +395,8 @@ function rebuildWorld(seed: number) {
 
     villager.spawn(world.gate, world.gateDir);
     camera.setFocus(new Vector3(0, 0, 0));
+    followPlayer = true;
+    syncFollowButton();
     console.info(
         `[world] seed ${world.seed} — gate`,
         world.gate,
@@ -336,10 +407,43 @@ function rebuildWorld(seed: number) {
     );
 }
 
+function newRandomTown(): void {
+    rebuildWorld(randomSeed());
+}
+
+function wireStartOverlay(): void {
+    const overlay = document.getElementById('start-overlay');
+    const startBtn = document.getElementById('start-game');
+    const startMutedBtn = document.getElementById('start-game-muted');
+    const title = overlay?.querySelector<HTMLElement>('.start-title');
+    const tagline = overlay?.querySelector<HTMLElement>('.start-tagline');
+    const prompt = overlay?.querySelector<HTMLElement>('.start-prompt');
+    if (title) title.textContent = copy.title;
+    if (tagline) tagline.textContent = copy.startTagline;
+    if (prompt) prompt.textContent = copy.startPrompt;
+    if (startBtn) startBtn.textContent = copy.startButton;
+    if (startMutedBtn) startMutedBtn.textContent = copy.startMutedButton;
+
+    const begin = (muted: boolean) => {
+        setMuted(muted);
+        syncMuteButton();
+        unlockAudio();
+        startAmbientMusic();
+        syncAmbientMusic();
+        overlay?.classList.add('hidden');
+        gameStarted = true;
+        if (tutorial.shouldAutoShow()) tutorial.open(0);
+    };
+
+    startBtn?.addEventListener('click', (e) => { e.preventDefault(); begin(false); });
+    startMutedBtn?.addEventListener('click', (e) => { e.preventDefault(); begin(true); });
+}
+
 rebuildWorld(config.seed);
 addWorldDevGui(rebuildWorld);
 addVillagerDevGui(villager);
 addFinaleDevGui(finale);
+wireStartOverlay();
 
 // ===== 📈 STATS & CLOCK =====
 const stats = new Stats();
@@ -364,6 +468,9 @@ function tick(timestamp: number) {
     camera.tick(renderer);
     input.update(dt);
     villager.update(dt);
+    if (followPlayer && finale.state === 'idle') {
+        focusOnVillager();
+    }
     updateEffects(dt);
     sky.update(dt);
     snow.update(dt);
@@ -379,4 +486,3 @@ function tick(timestamp: number) {
 
 tick(0);
 
-void recenterButton;

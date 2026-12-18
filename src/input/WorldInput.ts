@@ -19,6 +19,8 @@ export interface InputEventMap {
     /** Emitted for plain tiles; task hits emit `task-clicked` instead. */
     'tile-clicked': InputTarget;
     'task-clicked': InputTarget & { taskId: string };
+    /** User manually panned/zoomed the camera (not programmatic focus). */
+    'camera-manipulated': void;
 }
 
 interface PointerRecord {
@@ -165,6 +167,7 @@ export class WorldInput {
                     event.clientX - this.#lastPanX,
                     event.clientY - this.#lastPanY,
                 );
+                this.events.emit('camera-manipulated', undefined);
             }
             this.#lastPanX = event.clientX;
             this.#lastPanY = event.clientY;
@@ -234,6 +237,7 @@ export class WorldInput {
                   ? this.#canvas.clientHeight
                   : 1;
         this.#camera.zoomBy(Math.exp(-event.deltaY * unit * config.camera.wheelZoomSpeed));
+        this.events.emit('camera-manipulated', undefined);
         if (this.#pointers.size === 0) {
             this.#setHover(this.#pick(event.clientX, event.clientY));
         }
@@ -285,6 +289,7 @@ export class WorldInput {
         const pixelsPerWorld = worldPerPixel > 0 ? 1 / worldPerPixel : 60;
         const speed = config.camera.panKeySpeed * dt * pixelsPerWorld;
         this.#camera.panByPixels(-(x / len) * speed, (y / len) * speed);
+        this.events.emit('camera-manipulated', undefined);
     }
 
     #beginPinch(): void {
@@ -310,6 +315,7 @@ export class WorldInput {
         // Pan by centroid movement, zoom by distance ratio (map-style).
         this.#camera.panByPixels(centerX - this.#pinch.centerX, centerY - this.#pinch.centerY);
         this.#camera.setZoom(this.#pinch.zoom * (distance / this.#pinch.distance));
+        this.events.emit('camera-manipulated', undefined);
         this.#pinch.centerX = centerX;
         this.#pinch.centerY = centerY;
         this.#pinch.distance = Math.max(1, distance);
