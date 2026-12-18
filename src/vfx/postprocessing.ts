@@ -7,7 +7,6 @@ import { config } from '../config';
 import { getGui } from '../getGui';
 
 export interface Postprocessing {
-    setSize(width: number, height: number): void;
     render(): void;
 }
 
@@ -47,33 +46,17 @@ export function createPostprocessing(
     folder.add(bloomNode.radius, 'value', 0, 1, 0.01).name('Radius');
     folder.add(renderer, 'toneMappingExposure', 0.4, 2, 0.05).name('Exposure');
 
-    // Bloom allocates its blur materials on the first render. It also resizes
-    // itself from the renderer drawing buffer every frame, so only the scene pass
-    // needs an explicit size (in drawing-buffer pixels).
+    // PassNode and BloomNode both resize from the renderer drawing buffer in
+    // updateBefore(), so no manual setSize() calls are needed (and they can
+    // trigger allocation-mismatch / device-lost bugs on some GPU paths).
     let ready = false;
-    let pendingSize: { width: number; height: number } | null = null;
 
     return {
-        setSize(width: number, height: number): void {
-            pendingSize = { width, height };
-            if (ready) {
-                scenePass.setSize(width, height);
-                pendingSize = null;
-            }
-        },
         render(): void {
             if (!ready) {
                 pipeline.render();
                 ready = true;
-                if (pendingSize) {
-                    scenePass.setSize(pendingSize.width, pendingSize.height);
-                    pendingSize = null;
-                }
                 return;
-            }
-            if (pendingSize) {
-                scenePass.setSize(pendingSize.width, pendingSize.height);
-                pendingSize = null;
             }
             pipeline.render();
         },

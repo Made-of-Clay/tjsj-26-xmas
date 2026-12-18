@@ -5,6 +5,7 @@ import {
     DynamicDrawUsage,
     Mesh,
     NormalBlending,
+    PointLight,
     Sprite,
     Vector3,
     type Blending,
@@ -12,6 +13,7 @@ import {
 } from 'three';
 import { SpriteNodeMaterial, type UniformNode } from 'three/webgpu';
 import { float, instancedBufferAttribute, smoothstep, uniform, uv, vec2, length } from 'three/tsl';
+import { config } from '../config';
 import { disableBloom } from '../vfx/bloomChannels';
 import { createFlameMaterial } from '../vfx/flameMaterial';
 import type { Task } from './types';
@@ -81,9 +83,16 @@ interface Burst {
     phase: number;
 }
 
+interface LampLight {
+    light: PointLight;
+    age: number;
+    target: number;
+}
+
 const bursts: Burst[] = [];
 /** Lit-lamp positions for step 07's glow motes. Cleared on world rebuild. */
 const glowEmitters: Vector3[] = [];
+const lampLights: LampLight[] = [];
 
 export function getGlowEmitters(): readonly Vector3[] {
     return glowEmitters;
@@ -99,10 +108,17 @@ function disposeBurst(burst: Burst): void {
     burst.sprite.material.dispose();
 }
 
+function disposeLampLight(entry: LampLight): void {
+    entry.light.parent?.remove(entry.light);
+    entry.light.dispose();
+}
+
 export function resetEffects(): void {
     glowEmitters.length = 0;
     for (const burst of bursts) disposeBurst(burst);
     bursts.length = 0;
+    for (const entry of lampLights) disposeLampLight(entry);
+    lampLights.length = 0;
 }
 
 /** One-shot burst: instanced TSL sprites that drift and fade (one draw call). */
@@ -161,6 +177,28 @@ export function spawnBurst(scene: Scene, position: Vector3, kind: Task['kind']):
 
 /** Advance bursts; call once per frame from the main tick. */
 export function updateEffects(dt: number): void {
+    // Fade in lamp point lights so the cozy glow arrives with the flame.
+    const cfg = config.vfx.lampLight;
+    for (const entry of lampLights) {
+        entry.target = cfg.intensity;
+        entry.light.color.set(cfg.color);
+        entry.light.distance = cfg.distance;
+        entry.light.decay = cfg.decay;
+        entry.light.position.y = cfg.height;
+        if (cfg.fadeIn <= 0) {
+            entry.light.intensity = entry.target;
+            continue;
+        }
+        if (entry.age < cfg.fadeIn) {
+            entry.age += dt;
+            const t = Math.min(1, entry.age / cfg.fadeIn);
+            // Smoothstep ease-out: quick warm-up, gentle settle.
+            entry.light.intensity = entry.target * t * t * (3 - 2 * t);
+        } else {
+            entry.light.intensity = entry.target;
+        }
+    }
+
     for (let index = bursts.length - 1; index >= 0; index--) {
         const burst = bursts[index];
         burst.age += dt;
@@ -194,5 +232,21 @@ export function updateEffects(dt: number): void {
 export function lightLamp(glass: Mesh, position: Vector3): void {
     // The dark unlit material is shared, so swap it rather than mutating it.
     glass.material = createFlameMaterial(position.x * 1.7 + position.z * 0.9);
-    glowEmitters.push(position.clone());
+    const lightPos = position.clone();
+    glowEmitters.push(lightPos);
+
+    // Real cozy light on nearby tiles/props/avatar (no shadows). Distance 2.6
+    // reaches the far tangent of adjacent tiles (center-to-center 1 + half tile 0.5 = 1.5, plus margin).
+    const { color, intensity, distance, decay, height, fadeIn } = config.vfx.lampLight;
+    const light = new PointLight(color, 0, distance, decay);
+    // Add as child of the torch root (world-positioned, uniformly scaled).
+    // Local coords avoid double-applying the root transform.
+    const root = glass.parent;
+    const scale = root?.scale.x ?? 1;
+    light.position.set(0, height / scale, 0);
+    light.castShadow = false;
+    root?.add(light);
+    lampLights.push({ light, age: 0, target: intensity });
+    // Instant-on when fade is disabled.
+    if (fadeIn <= 0) light.intensity = intensity;
 }

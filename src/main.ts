@@ -211,9 +211,9 @@ stats.dom.style.display = import.meta.env.DEV && !compact ? 'block' : 'none';
 document.body.appendChild(stats.dom);
 const perfGui = addPerformanceGui(renderer, stats);
 const post = createPostprocessing(renderer, scene, camera.instance);
-// Size renderer/camera/post to actual drawing-buffer pixels before first frame.
+// Size renderer/camera to actual drawing-buffer pixels before first frame.
+// PassNode/BloomNode auto-size from renderer drawing buffer each frame.
 camera.tick(renderer);
-post.setSize(canvas.width, canvas.height);
 
 const timer = new Timer();
 timer.connect(document);
@@ -225,7 +225,7 @@ function tick(timestamp: number) {
 
     timer.update(timestamp);
     const dt = timer.getDelta();
-    if (camera.tick(renderer)) post.setSize(canvas.width, canvas.height);
+    camera.tick(renderer);
     input.update();
     villager.update(dt);
     updateEffects(dt);

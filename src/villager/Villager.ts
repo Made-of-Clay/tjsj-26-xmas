@@ -2,6 +2,7 @@ import { Group, MathUtils } from 'three';
 import { config } from '../config';
 import { Emitter } from '../input/events';
 import { cellAt, cellToWorld, findWalkPath, neighboursOf, worldToCell } from '../world/grid';
+import { isCellBlockedByPendingTask } from '../tasks/taskStore';
 import { getWorld } from '../world/worldStore';
 import type { Dir, GridCell, Vec2, WorldGrid } from '../world/types';
 import { createToyFigure, type ToyFigureRig, type ToyFigureSpec } from './toyFigure';
@@ -247,20 +248,20 @@ export class Villager {
         this.#syncTransform(0);
     }
 
-    /** Walk to any tile. Unwalkable tiles (houses, stable) are approached from beside. */
+    /** Walk to any tile. Unwalkable/blocked tiles (houses, uncleared tasks) are approached from beside. */
     moveTo(cell: Vec2): boolean {
         const world = getWorld();
         const goal = cellAt(world, cell.x, cell.z);
         const target = { x: goal.x, z: goal.z };
         let approach = target;
 
-        if (!goal.walkable) {
+        if (!goal.walkable || isCellBlockedByPendingTask(goal.x, goal.z)) {
             const beside = this.#nearestApproach(target);
             if (!beside) return false;
             approach = beside;
         }
 
-        const path = findWalkPath(world, this.#cell, approach);
+        const path = findWalkPath(world, this.#cell, approach, isCellBlockedByPendingTask);
         if (!path) return false;
         return this.#startRoute(path, { approach, target, taskId: null });
     }
@@ -270,10 +271,10 @@ export class Villager {
         const world = getWorld();
         const target = cellAt(world, spot.cell.x, spot.cell.z);
         const candidates = neighboursOf(world, target)
-            .filter(({ cell }) => cell.walkable)
+            .filter(({ cell }) => cell.walkable && !isCellBlockedByPendingTask(cell.x, cell.z))
             .map(({ cell }) => ({
                 cell,
-                path: findWalkPath(world, this.#cell, cell),
+                path: findWalkPath(world, this.#cell, cell, isCellBlockedByPendingTask),
             }))
             .filter((entry): entry is { cell: GridCell; path: GridCell[] } => entry.path !== null)
             .sort((a, b) => {
@@ -383,8 +384,11 @@ export class Villager {
         const world = getWorld();
         const goal = cellAt(world, target.x, target.z);
         const candidates = neighboursOf(world, goal)
-            .filter(({ cell }) => cell.walkable)
-            .map(({ cell }) => ({ cell, path: findWalkPath(world, this.#cell, cell) }))
+            .filter(({ cell }) => cell.walkable && !isCellBlockedByPendingTask(cell.x, cell.z))
+            .map(({ cell }) => ({
+                cell,
+                path: findWalkPath(world, this.#cell, cell, isCellBlockedByPendingTask),
+            }))
             .filter((entry): entry is { cell: GridCell; path: GridCell[] } => entry.path !== null)
             .sort((a, b) => {
                 const byLength = a.path.length - b.path.length;

@@ -33,6 +33,11 @@ export function getGameState(): GameState {
     return gameState;
 }
 
+/** Pending tasks block walking (player must clear them before stepping on). */
+export function isCellBlockedByPendingTask(x: number, z: number): boolean {
+    return tasks.some((task) => task.state === 'pending' && task.cell.x === x && task.cell.z === z);
+}
+
 /** True when the villager stands on or beside the task cell (click-while-there). */
 export function isTaskReachable(villagerCell: { x: number; z: number }, task: Task): boolean {
     const dx = Math.abs(villagerCell.x - task.cell.x);

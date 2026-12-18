@@ -38,6 +38,15 @@ export function addLights() {
     moonHelper.visible = false;
     lightsFolder.add(moonHelper, 'visible').name('Moon Helper');
 
+    const lampFolder = gui.addFolder('Lamp Light');
+    const lampLight = config.vfx.lampLight;
+    lampFolder.add(lampLight, 'intensity', 0, 4, 0.05).name('Intensity');
+    lampFolder.add(lampLight, 'distance', 0.5, 6, 0.1).name('Distance');
+    lampFolder.add(lampLight, 'decay', 0, 3, 0.05).name('Decay');
+    lampFolder.add(lampLight, 'height', 0.2, 2, 0.05).name('Height');
+    lampFolder.add(lampLight, 'fadeIn', 0, 2, 0.05).name('Fade-in (s)');
+    lampFolder.addColor(lampLight, 'color').name('Color');
+
     const scene = getScene();
     scene.add(ambientLight, moonLight, moonLight.target, moonHelper);
 }

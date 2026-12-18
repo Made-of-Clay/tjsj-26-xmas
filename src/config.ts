@@ -145,6 +145,19 @@ export interface GameConfig {
             flickerSpeed: number;
             wobble: number;
         };
+        lampLight: {
+            color: string;
+            /** Peak intensity once the fade-in completes. */
+            intensity: number;
+            /** World-unit reach (0 = infinite). 2.6 reaches adjacent-tile tangents. */
+            distance: number;
+            /** Physically-based-ish falloff (2 is standard). */
+            decay: number;
+            /** Height above tile origin (near the flame). */
+            height: number;
+            /** Seconds to fade in when a lamp lights. */
+            fadeIn: number;
+        };
         sky: {
             radius: number;
             topColor: string;
@@ -237,8 +250,8 @@ export const config: GameConfig = {
     lighting: {
         ambientColor: '#b8c8e0',
         ambientIntensity: 0.6,
-        moonColor: '#f2f6ff',
-        moonIntensity: 1.6,
+        moonColor: '#d2d6ff',
+        moonIntensity: 0.25,
         moonPosition: [-7, 13, 6],
         shadowExtent: 9,
         shadowMapSize: 2048,
@@ -293,6 +306,14 @@ export const config: GameConfig = {
             intensity: 1.5,
             flickerSpeed: 7,
             wobble: 0.014,
+        },
+        lampLight: {
+            color: '#ffb86a',
+            intensity: 1.4,
+            distance: 2.6,
+            decay: 2,
+            height: 0.95,
+            fadeIn: 0.45,
         },
         sky: {
             radius: 90,
