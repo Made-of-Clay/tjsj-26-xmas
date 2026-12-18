@@ -39,6 +39,10 @@ const DRIFT_RATE = 0.12;
 /** Faster follow while the family is walking, so they stay in frame. */
 const FAMILY_FOLLOW_RATE = 1.2;
 const ZOOM_STEP = 0.32;
+/** Ease Mary/donkey into their side-by-side spots once they reach the last tile. */
+const SIDE_OFFSET_RATE = 3.5;
+/** Lateral targets in cast order; applied on arrival, never during the walk. */
+const FINAL_OFFSETS = [SIDE_OFFSETS.joseph, SIDE_OFFSETS.mary, SIDE_OFFSETS.donkey] as const;
 
 const STAR = { color: '#ffe0a0', intensity: 1.8 };
 const GLOW = { color: '#ffb45e', peak: 3.2, settle: 1.6 };
@@ -47,6 +51,8 @@ interface Walker {
     villager: Villager;
     nextCell: number;
     startDelay: number;
+    /** Lateral spot to ease into on the last tile (0 for Joseph). */
+    finalOffset: number;
     started: boolean;
     finished: boolean;
     unsubscribe: () => void;
@@ -92,20 +98,16 @@ export class Finale {
             villager,
             nextCell: 0,
             startDelay: STAGGER_SECONDS[index] ?? 0,
+            finalOffset: FINAL_OFFSETS[index] ?? 0,
             started: false,
             finished: false,
             unsubscribe: () => {},
         }));
-        mary.rig.visual.position.x = SIDE_OFFSETS.mary;
-        donkey.rig.visual.position.x = SIDE_OFFSETS.donkey;
 
         // Swap Mary's procedural figure for the modelled GLB once it loads. The mesh is
         // authored 1 m tall (like player_avatar), so scale by 0.46 x the spec's 0.75.
         loadAvatarRig('/models/mary.glb', AVATAR_SCALE * (MARY.scale ?? 1))
-            .then((rig) => {
-                mary.setRig(rig);
-                rig.visual.position.x = SIDE_OFFSETS.mary;
-            })
+            .then((rig) => mary.setRig(rig))
             .catch((error) =>
                 console.warn('mary glb failed to load, keeping the placeholder', error),
             );
@@ -161,6 +163,7 @@ export class Finale {
         this.#group.visible = true;
         for (const walker of this.#walkers) {
             walker.villager.spawn(world.gate, world.gateDir);
+            walker.villager.rig.visual.position.x = 0;
             walker.nextCell = 0;
             walker.started = false;
             walker.finished = false;
@@ -186,6 +189,7 @@ export class Finale {
         for (const walker of this.#walkers) {
             walker.villager.spawn(lastWalkable);
             walker.villager.faceToward(world.stable, true);
+            walker.villager.rig.visual.position.x = walker.finalOffset;
         }
         this.#finish();
     }
@@ -212,6 +216,13 @@ export class Finale {
 
         this.#elapsed += dt;
         for (const walker of this.#walkers) {
+            const visual = walker.villager.rig.visual;
+            visual.position.x = MathUtils.damp(
+                visual.position.x,
+                walker.finished ? walker.finalOffset : 0,
+                SIDE_OFFSET_RATE,
+                dt,
+            );
             if (!walker.started && !walker.finished && this.#elapsed >= walker.startDelay) {
                 walker.started = true;
                 walker.villager.moveTo(this.#walkCells[0]);
