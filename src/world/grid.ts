@@ -104,8 +104,15 @@ export function findRoadPath(grid: WorldGrid, from: Vec2, to: Vec2): GridCell[] 
     return path.reverse();
 }
 
+export type CellBlocker = (x: number, z: number) => boolean;
+
 /** Cheapest walkable route. Roads are fast, deep snow is slow. */
-export function findWalkPath(grid: WorldGrid, from: Vec2, to: Vec2): GridCell[] | null {
+export function findWalkPath(
+    grid: WorldGrid,
+    from: Vec2,
+    to: Vec2,
+    isBlocked: CellBlocker = () => false,
+): GridCell[] | null {
     const count = grid.size * grid.size;
     const start = cellIndex(grid.size, from.x, from.z);
     const goal = cellIndex(grid.size, to.x, to.z);
@@ -131,6 +138,8 @@ export function findWalkPath(grid: WorldGrid, from: Vec2, to: Vec2): GridCell[] 
             if (neighbour < 0 || done[neighbour]) continue;
             const cell = grid.cells[neighbour];
             if (!cell.walkable) continue;
+            // Pending task tiles (e.g. uncleared snow piles) are blocked.
+            if (isBlocked(cell.x, cell.z) && !(cell.x === to.x && cell.z === to.z)) continue;
             const cost = cell.surface === 'path' ? config.path.roadCost : config.path.snowCost;
             const candidate = bestDistance + cost;
             if (candidate < distance[neighbour]) {

@@ -1,10 +1,13 @@
 import { config } from '../config';
-import { createRng } from '../world/rng';
+import { createRng, hashCell } from '../world/rng';
 import { isPathTile, type WorldGrid } from '../world/types';
 import type { Task, TaskKind } from './types';
 
 /** Salt so task scatter differs from world props on the same seed. */
 const SCATTER_SALT = 4242;
+/** Must match renderWorld's prop placement so tasks don't land on trees/mounds. */
+const PROP_SALT = 991;
+const PROP_ROLL_MAX = 0.34;
 
 interface Candidate {
     x: number;
@@ -26,7 +29,12 @@ function hasRoadNeighbour(world: WorldGrid, x: number, z: number): boolean {
     return false;
 }
 
-/** Placement rules from the step spec: snow on road+field, brambles off-road only, lamps along roads. */
+function hasFieldProp(world: WorldGrid, x: number, z: number): boolean {
+    // renderWorld places a pine/mound on field tiles when this roll passes.
+    return hashCell(x, z, world.seed + PROP_SALT) <= PROP_ROLL_MAX;
+}
+
+/** Placement rules: snow near roads (not on trees/buildings), brambles off-road, lamps beside roads. */
 function collectCandidates(world: WorldGrid, kind: TaskKind): Candidate[] {
     const spots: Candidate[] = [];
     for (const cell of world.cells) {
@@ -34,12 +42,20 @@ function collectCandidates(world: WorldGrid, kind: TaskKind): Candidate[] {
         if (cell.tile === 'gate' || cell.tile === 'stable') continue; // keep spawn/arrival clear
 
         const onRoad = isPathTile(cell.tile);
+        const nearRoad = hasRoadNeighbour(world, cell.x, cell.z);
         if (kind === 'snow') {
-            if (onRoad || cell.tile === 'field') spots.push({ x: cell.x, z: cell.z });
+            // Keep snow visible/actionable near roads, never on decorative field props.
+            if (onRoad) {
+                spots.push({ x: cell.x, z: cell.z });
+            } else if (cell.tile === 'field' && nearRoad && !hasFieldProp(world, cell.x, cell.z)) {
+                spots.push({ x: cell.x, z: cell.z });
+            }
         } else if (kind === 'bramble') {
-            if (!onRoad) spots.push({ x: cell.x, z: cell.z });
-        } else if (!onRoad) {
-            // Lamps stand beside a road, never on it.
+            if (!onRoad && !hasFieldProp(world, cell.x, cell.z)) {
+                spots.push({ x: cell.x, z: cell.z });
+            }
+        } else if (!onRoad && nearRoad && !hasFieldProp(world, cell.x, cell.z)) {
+            // Lamps stand beside a road, never on it and never on a tree/mound tile.
             spots.push({ x: cell.x, z: cell.z });
         }
     }
@@ -62,6 +78,7 @@ export function scatterTasks(world: WorldGrid): Task[] {
     for (const { kind, count } of plan) {
         const spots = collectCandidates(world, kind).filter((spot) => {
             if (occupied.has(`${spot.x},${spot.z}`)) return false;
+            // Lamps must be beside a road (defensive; collectCandidates already enforces).
             return kind !== 'lamp' || hasRoadNeighbour(world, spot.x, spot.z);
         });
         for (const spot of rng.shuffled(spots).slice(0, count)) {
