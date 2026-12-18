@@ -4,9 +4,33 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Three.js + TypeScript + Vite</title>
+    <title>Little Light</title>
+    <style>
+      /* Minimal FOUC-safe shell for the start overlay before app CSS loads. */
+      #start-overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 30; background: radial-gradient(circle at 50% 40%, rgba(60,45,35,0.55), rgba(8,10,16,0.92)); color: #f5e9d8; font-family: Inter, Avenir, Helvetica, Arial, sans-serif; }
+      #start-overlay.hidden { display: none; }
+      .start-card { max-width: min(92vw, 520px); padding: 28px 28px 24px; text-align: center; }
+      .start-title { font-size: 2rem; margin: 0 0 8px; letter-spacing: 0.04em; }
+      .start-tagline { margin: 0 0 6px; opacity: 0.9; }
+      .start-prompt { margin: 0 0 18px; opacity: 0.82; font-size: 0.95rem; line-height: 1.45; }
+      .start-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+      .start-btn { appearance: none; border: 0; border-radius: 999px; padding: 10px 18px; font: inherit; cursor: pointer; }
+      .start-btn-primary { background: #f0c46c; color: #2a1a0f; }
+      .start-btn-secondary { background: rgba(255,255,255,0.12); color: #f5e9d8; }
+    </style>
   </head>
   <body>
+    <div id="start-overlay">
+      <div class="start-card">
+        <h1 class="start-title">Little Light</h1>
+        <p class="start-tagline">A small village waits in the winter night.</p>
+        <p class="start-prompt">Clear the way and light the lamps for a coming child.</p>
+        <div class="start-actions">
+          <button id="start-game" class="start-btn start-btn-primary" type="button">Start</button>
+          <button id="start-game-muted" class="start-btn start-btn-secondary" type="button">Start without Sound</button>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

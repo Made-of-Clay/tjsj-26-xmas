@@ -5,8 +5,8 @@ import type { ScoreSummary } from '../game/scoreStore';
 /**
  * DOM overlay above the canvas: title card, task counters, finale banner,
  * credits. Structure-only per the step spec — all wording comes from
- * `copy.ts` (TODO(copy) until approved). `pointer-events: none` so clicks
- * always reach the canvas.
+ * `copy.ts`. `pointer-events: none` so clicks always reach the canvas,
+ * except explicit controls.
  */
 export interface Hud {
     update(counts: TaskCounts, score: ScoreSummary): void;
@@ -15,6 +15,7 @@ export interface Hud {
     showSkipHint(): void;
     hideSkipHint(): void;
     reset(): void;
+    onNewGame(handler: () => void): void;
 }
 
 function slot(className: string, text: string, slotName: string): HTMLElement {
@@ -31,6 +32,7 @@ function starText(stars: number): string {
 }
 
 export function createHud(): Hud {
+    let newGameHandler: (() => void) | null = null;
     const root = document.createElement('div');
     root.id = 'hud';
 
@@ -60,6 +62,16 @@ export function createHud(): Hud {
     const scoreDetail = slot('hud-score-detail', '', 'scoreDetail');
     const scoreMeta = slot('hud-score-meta', '', 'scoreMeta');
     finale.append(scoreLine, scoreDetail, scoreMeta);
+    const newGameBtn = document.createElement('button');
+    newGameBtn.type = 'button';
+    newGameBtn.className = 'hud-button hud-new-game';
+    newGameBtn.textContent = copy.newGameButton;
+    newGameBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    newGameBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        newGameHandler?.();
+    });
+    finale.appendChild(newGameBtn);
 
     // Credits (bottom corner) + cutscene skip hint (bottom centre).
     const credits = slot('hud-credits', copy.credits, 'credits');
@@ -99,6 +111,9 @@ export function createHud(): Hud {
             scoreDetail.textContent = '';
             scoreMeta.textContent = '';
             portrait.replaceChildren();
+        },
+        onNewGame(handler) {
+            newGameHandler = handler;
         },
     };
 }

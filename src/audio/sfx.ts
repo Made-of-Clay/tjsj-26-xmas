@@ -5,10 +5,31 @@ import { config } from '../config';
  * Created lazily on the first gesture to respect browser autoplay rules.
  */
 let context: AudioContext | null = null;
+let muted = false;
+
+export function setMuted(value: boolean): void {
+    muted = value;
+    if (muted) {
+        // Pause/resume is handled by the music module; SFX are one-shots so we
+        // just gate future playback. Suspending context also silences any ringing.
+        if (context && context.state === 'running') void context.suspend();
+    } else if (context && context.state === 'suspended') {
+        void context.resume();
+    }
+}
+
+export function isMuted(): boolean {
+    return muted;
+}
+
+export function toggleMuted(): boolean {
+    setMuted(!muted);
+    return muted;
+}
 
 function getContext(): AudioContext | null {
     if (context) {
-        if (context.state === 'suspended') void context.resume();
+        if (!muted && context.state === 'suspended') void context.resume();
         return context;
     }
     try {
@@ -26,6 +47,7 @@ function getContext(): AudioContext | null {
 
 /** Call from a pointer gesture so later cues (e.g. the chime) can play. */
 export function unlockAudio(): void {
+    if (muted) return;
     getContext();
 }
 
@@ -39,6 +61,7 @@ interface Tone {
 }
 
 function tone(ctx: AudioContext, spec: Tone): void {
+    if (muted) return;
     const start = ctx.currentTime + (spec.delay ?? 0);
     const oscillator = ctx.createOscillator();
     const amplitude = ctx.createGain();

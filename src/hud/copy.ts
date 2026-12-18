@@ -27,4 +27,42 @@ export const copy = {
     credits: 'TODO(credits)',
     /** HUD-SLOT: cutscene skip hint, e.g. "press space to skip". */
     skipHint: 'TODO(skip)',
+
+    // Start overlay
+    startTagline: 'A small village waits in the winter night.',
+    startPrompt: 'Clear the way and light the lamps for a coming child.',
+    startButton: 'Start',
+    startMutedButton: 'Start without Sound',
+
+    // HUD controls
+    newTownButton: 'New town',
+    newGameButton: 'New Game',
+    tutorialButton: 'Tutorial',
+    muteOnLabel: 'Sound: On',
+    muteOffLabel: 'Sound: Off',
+    followOnLabel: 'Follow: On',
+    followOffLabel: 'Follow: Off',
+
+    // Tutorial
+    tutorialNext: 'Next',
+    tutorialDone: 'Let’s go',
+    tutorialSkip: 'Skip tutorial',
+    tutorialSteps: [
+        {
+            title: 'Select a task',
+            body: 'Click a snow pile or torch to select it. Green tiles show where you can stand to interact.',
+        },
+        {
+            title: 'Move with care',
+            body: 'Click the ground to move. Each tile step counts toward your Steps (try to beat Par).',
+        },
+        {
+            title: 'Do the work',
+            body: 'Stand on a green tile, then click the selected object to clear snow or light the torch.',
+        },
+        {
+            title: 'Prepare the way',
+            body: 'Clear snow and light all torches to finish. Brambles are optional and refund 2 steps when cleared.',
+        },
+    ],
 } as const;
