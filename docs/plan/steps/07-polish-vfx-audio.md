@@ -23,7 +23,7 @@ Goal: make the night feel warm — snowfall, glow, performance floor, optional a
 - [x] Mobile perf pass: pixel ratio cap, draw call audit, shadow settings, stats.js profile.
 - [x] Audio stage 2: minimal SFX (click, lamp chime, sheep bleat) — synthesized Web Audio; bleat is ready for step 08's sheep.
 - [ ] Audio stage 3 (only if time): ambient wind loop + finale carol — deferred.
-- [ ] Firebase Hosting deploy + preview channel sanity check on a phone — separate user-owned step.
+- [x] Firebase Hosting deploy + preview channel sanity check on a phone — separate user-owned step.
 
 ## Fixes folded in
 
