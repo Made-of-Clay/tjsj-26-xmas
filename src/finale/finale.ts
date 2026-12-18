@@ -11,10 +11,11 @@ import {
 import { config } from '../config';
 import { Emitter } from '../input/events';
 import type { ProjectCamera } from '../ProjectCamera';
-import { getGameState } from '../tasks/taskStore';
+import { getGameState, isCellBlockedByPendingTask } from '../tasks/taskStore';
 import { Villager } from '../villager/Villager';
+import { getVillager, hasVillager } from '../villager/villagerStore';
 import { getWorld } from '../world/worldStore';
-import { cellAt, cellToWorld } from '../world/grid';
+import { cellAt, cellToWorld, neighboursOf } from '../world/grid';
 import type { Vec2, WorldGrid } from '../world/types';
 import { createDonkeyRig, MARY, JOSEPH, SIDE_OFFSETS } from './cast';
 import { AVATAR_SCALE, loadAvatarRig } from '../villager/avatarFigure';
@@ -35,6 +36,8 @@ const STAGGER_SECONDS = [0, 1.2, 2.4] as const;
 const REVEAL_SECONDS = 5;
 /** Focus/zoom drift rate (1/s) — exponential, so the ending eases in. */
 const DRIFT_RATE = 0.12;
+/** Faster follow while the family is walking, so they stay in frame. */
+const FAMILY_FOLLOW_RATE = 1.2;
 const ZOOM_STEP = 0.32;
 
 const STAR = { color: '#ffe0a0', intensity: 1.8 };
@@ -135,8 +138,16 @@ export class Finale {
         if (!force && getGameState() !== 'complete') return;
 
         const world = getWorld();
+        // The trunk already ends on a walkable cell beside the stable (the
+        // stable tile itself is a building). Drop the gate cell we spawn on:
+        // moveTo no longer emits `arrived` for a same-cell no-op, so starting
+        // there would stall the chain. Every remaining cell is walkable.
         const cells = world.trunk.filter((cell) => cellAt(world, cell.x, cell.z).walkable);
-        this.#walkCells = [...cells, world.stable]; // last hop approaches the manger
+        const gateIndex = cells.findIndex(
+            (cell) => cell.x === world.gate.x && cell.z === world.gate.z,
+        );
+        this.#walkCells = cells.slice(gateIndex === 0 ? 1 : 0);
+        if (this.#walkCells.length === 0) this.#walkCells = [...cells];
         const centre = cellToWorld(world, world.stable);
         this.#stableCentre.set(centre.x, centre.y, centre.z);
         this.#placeRevealProps(world);
@@ -158,6 +169,8 @@ export class Finale {
             );
         }
 
+        this.#stepPlayerAside();
+
         this.#elapsed = 0;
         this.#revealAge = 0;
         this.#state = 'walking';
@@ -169,8 +182,11 @@ export class Finale {
     skip(): void {
         if (this.#state !== 'walking' && this.#state !== 'revealing') return;
         const world = getWorld();
-        const lastWalkable = this.#walkCells[this.#walkCells.length - 2] ?? world.gate;
-        for (const walker of this.#walkers) walker.villager.spawn(lastWalkable);
+        const lastWalkable = this.#walkCells[this.#walkCells.length - 1] ?? world.gate;
+        for (const walker of this.#walkers) {
+            walker.villager.spawn(lastWalkable);
+            walker.villager.faceToward(world.stable, true);
+        }
         this.#finish();
     }
 
@@ -217,6 +233,9 @@ export class Finale {
         if (walker.nextCell >= this.#walkCells.length) {
             walker.finished = true;
             walker.unsubscribe();
+            // The incoming road can turn just before the stable, so travel
+            // direction isn't necessarily the manger direction — face it.
+            walker.villager.faceToward(getWorld().stable);
             if (walker.villager.object.name === 'joseph' && this.#state === 'walking') {
                 this.#state = 'revealing';
                 this.#revealAge = 0;
@@ -226,6 +245,65 @@ export class Finale {
         walker.villager.moveTo(this.#walkCells[walker.nextCell]);
     }
 
+    /**
+     * The family all converge on the last walk cell (with side offsets). If
+     * the player is standing there — or on the cell the procession comes from
+     * — walk them to a nearby clear tile so they don't overlap Joseph.
+     * Direct moveTo: cutscene choreography must not touch the score.
+     */
+    #stepPlayerAside(): void {
+        if (!hasVillager()) return;
+        const player = getVillager();
+        const landing = this.#walkCells[this.#walkCells.length - 1];
+        const approach = this.#walkCells[this.#walkCells.length - 2];
+        if (!landing) return;
+
+        const onLanding = player.cell.x === landing.x && player.cell.z === landing.z;
+        const onApproach =
+            approach !== undefined && player.cell.x === approach.x && player.cell.z === approach.z;
+        if (!onLanding && !onApproach) return;
+
+        const world = getWorld();
+        const pathKeys = new Set(this.#walkCells.map((cell) => `${cell.x},${cell.z}`));
+        const isFree = (x: number, z: number): boolean => {
+            const cell = cellAt(world, x, z);
+            return (
+                cell.walkable &&
+                !cell.building &&
+                !isCellBlockedByPendingTask(x, z) &&
+                !pathKeys.has(`${x},${z}`)
+            );
+        };
+
+        // Prefer a neighbour of the landing cell (a short step that reads as
+        // "stepping aside"), then fall back to anything within 2 tiles.
+        const beside = neighboursOf(world, cellAt(world, landing.x, landing.z))
+            .filter(({ cell }) => isFree(cell.x, cell.z))
+            .map(({ cell }) => ({ x: cell.x, z: cell.z }));
+        let spot = beside[0];
+
+        if (!spot) {
+            const candidates: Array<{ x: number; z: number; distance: number }> = [];
+            for (let dz = -2; dz <= 2; dz++) {
+                for (let dx = -2; dx <= 2; dx++) {
+                    const x = landing.x + dx;
+                    const z = landing.z + dz;
+                    if (x < 0 || z < 0 || x >= world.size || z >= world.size) continue;
+                    if (!isFree(x, z)) continue;
+                    candidates.push({
+                        x,
+                        z,
+                        distance: Math.abs(dx) + Math.abs(dz),
+                    });
+                }
+            }
+            candidates.sort((a, b) => a.distance - b.distance || a.z - b.z || a.x - b.x);
+            spot = candidates[0];
+        }
+
+        if (spot) player.moveTo(spot);
+    }
+
     #placeRevealProps(world: WorldGrid): void {
         const centre = cellToWorld(world, world.stable);
         this.#star.position.set(centre.x, 0.99, centre.z);
@@ -233,8 +311,24 @@ export class Finale {
     }
 
     #driftCamera(dt: number): void {
+        // Follow the family while they walk (they may start far from wherever
+        // the player had centred the camera), then settle on the manger.
+        const target = new Vector3();
+        let active = 0;
+        for (const walker of this.#walkers) {
+            if (walker.finished) continue;
+            target.add(walker.villager.object.position);
+            active++;
+        }
+        if (active > 0) target.multiplyScalar(1 / active);
+        else target.copy(this.#stableCentre);
+        target.y = 0;
+
+        const rate = this.#state === 'walking' ? FAMILY_FOLLOW_RATE : DRIFT_RATE;
+        if (this.#state === 'revealing') target.copy(this.#stableCentre);
+
         const focus = this.#camera.getFocus();
-        focus.lerp(this.#stableCentre, 1 - Math.exp(-DRIFT_RATE * dt));
+        focus.lerp(target, 1 - Math.exp(-rate * dt));
         this.#camera.setFocus(focus);
         this.#camera.setZoom(
             MathUtils.damp(this.#camera.zoom, this.#preZoom + ZOOM_STEP, DRIFT_RATE, dt),

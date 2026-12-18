@@ -1,6 +1,6 @@
 import { Raycaster, Vector2, type Object3D, type Scene } from 'three';
 import { config } from '../config';
-import { getTasks } from '../tasks/taskStore';
+import { getTask, getTasks } from '../tasks/taskStore';
 import type { ProjectCamera } from '../ProjectCamera';
 import { cellAt, cellToWorld } from '../world/grid';
 import type { GridCell, Vec2 } from '../world/types';
@@ -28,20 +28,25 @@ interface PointerRecord {
     y: number;
     startedAt: number;
     moved: boolean;
+    button: number;
+    pointerType: string;
 }
 
 const WHEEL_LINE_PX = 16;
 
+function isPanButton(button: number): boolean {
+    return button === 1 || button === 2;
+}
+
 /**
- * Pointer + wheel input for the world.
+ * Pointer + wheel + keyboard input for the world.
  *
- * Picking convention for later steps: any object that should be clickable sets
- * `userData.pickable = true`. Tile meshes carry `userData.cell`; task objects
- * carry `userData.taskId` (and `userData.cell`) on their root, so clicks on any
- * child mesh resolve to the same task.
+ * Picking convention: any clickable object sets `userData.pickable = true`.
+ * Tile meshes carry `userData.cell`; task objects carry `userData.taskId`.
  *
- * A tap is a pointer that travels less than `config.input.tapSlopPx` and lasts under
- * `config.input.tapMaxMs`; two-finger gestures zoom and never count as taps.
+ * A tap is a pointer that travels less than `config.input.tapSlopPx` and lasts
+ * under `config.input.tapMaxMs`. Right/middle mouse drags pan; two-finger
+ * touch drags pan+zoom (map-style). WASD/arrows pan.
  */
 export class WorldInput {
     readonly events = new Emitter<InputEventMap>();
@@ -54,7 +59,11 @@ export class WorldInput {
     #pointers = new Map<number, PointerRecord>();
     #pickables: Object3D[] = [];
     #hoverKey: string | null = null;
-    #pinch: { distance: number; zoom: number } | null = null;
+    #pinch: { distance: number; zoom: number; centerX: number; centerY: number } | null = null;
+    #mousePanPointer: number | null = null;
+    #lastPanX = 0;
+    #lastPanY = 0;
+    #keys = new Set<string>();
 
     constructor(canvas: HTMLCanvasElement, camera: ProjectCamera, scene: Scene) {
         this.#canvas = canvas;
@@ -68,6 +77,10 @@ export class WorldInput {
         canvas.addEventListener('pointercancel', this.#onPointerCancel);
         canvas.addEventListener('pointerleave', this.#onPointerLeave);
         canvas.addEventListener('wheel', this.#onWheel, { passive: false });
+        canvas.addEventListener('contextmenu', this.#onContextMenu);
+        window.addEventListener('keydown', this.#onKeyDown);
+        window.addEventListener('keyup', this.#onKeyUp);
+        window.addEventListener('blur', this.#onBlur);
     }
 
     /** Rebuild the pickable list after a world (re)generation. */
@@ -79,8 +92,13 @@ export class WorldInput {
         this.#setHover(null);
     }
 
-    update(): void {
+    update(dt = 0): void {
         this.#highlight.update(performance.now());
+        this.#updateKeyboardPan(dt);
+    }
+
+    get highlight(): TileHighlight {
+        return this.#highlight;
     }
 
     dispose(): void {
@@ -91,12 +109,18 @@ export class WorldInput {
         canvas.removeEventListener('pointercancel', this.#onPointerCancel);
         canvas.removeEventListener('pointerleave', this.#onPointerLeave);
         canvas.removeEventListener('wheel', this.#onWheel);
+        canvas.removeEventListener('contextmenu', this.#onContextMenu);
+        window.removeEventListener('keydown', this.#onKeyDown);
+        window.removeEventListener('keyup', this.#onKeyUp);
+        window.removeEventListener('blur', this.#onBlur);
         this.#scene.remove(this.#highlight.root);
         this.#highlight.dispose();
     }
 
     #onPointerDown = (event: PointerEvent): void => {
-        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        if (event.pointerType === 'mouse' && event.button !== 0 && !isPanButton(event.button)) {
+            return;
+        }
 
         this.#canvas.setPointerCapture(event.pointerId);
         this.#pointers.set(event.pointerId, {
@@ -106,7 +130,17 @@ export class WorldInput {
             y: event.clientY,
             startedAt: performance.now(),
             moved: false,
+            button: event.button,
+            pointerType: event.pointerType,
         });
+
+        if (event.pointerType === 'mouse' && isPanButton(event.button)) {
+            this.#mousePanPointer = event.pointerId;
+            this.#lastPanX = event.clientX;
+            this.#lastPanY = event.clientY;
+            this.#setHover(null);
+            return;
+        }
 
         if (this.#pointers.size === 1) {
             // Touch has no persistent hover; a mouse click keeps it under the cursor.
@@ -125,10 +159,23 @@ export class WorldInput {
             if (travel > config.input.tapSlopPx) record.moved = true;
         }
 
+        if (this.#mousePanPointer === event.pointerId && record) {
+            if (record.moved) {
+                this.#camera.panByPixels(
+                    event.clientX - this.#lastPanX,
+                    event.clientY - this.#lastPanY,
+                );
+            }
+            this.#lastPanX = event.clientX;
+            this.#lastPanY = event.clientY;
+            return;
+        }
+
         if (this.#pointers.size >= 2) {
             this.#updatePinch();
             return;
         }
+
         if (record) return;
         if (event.pointerType !== 'mouse' || event.buttons !== 0) return;
 
@@ -140,12 +187,23 @@ export class WorldInput {
         if (!record) return;
 
         this.#pointers.delete(event.pointerId);
+        if (this.#mousePanPointer === event.pointerId) {
+            this.#mousePanPointer = null;
+        }
         if (this.#pointers.size < 2) this.#pinch = null;
 
         // After a pinch, the finger that stays down must not become a tap.
         if (this.#pointers.size === 1) {
             const remaining = [...this.#pointers.values()][0];
             remaining.moved = true;
+            // Reset pan baseline so a stray move doesn't jump.
+            this.#lastPanX = remaining.x;
+            this.#lastPanY = remaining.y;
+        }
+
+        // Mouse pan (right/middle) never counts as a tap.
+        if (record.pointerType === 'mouse' && isPanButton(record.button)) {
+            return;
         }
 
         const isTap =
@@ -157,6 +215,7 @@ export class WorldInput {
 
     #onPointerCancel = (event: PointerEvent): void => {
         this.#pointers.delete(event.pointerId);
+        if (this.#mousePanPointer === event.pointerId) this.#mousePanPointer = null;
         if (this.#pointers.size < 2) this.#pinch = null;
         this.#setHover(null);
     };
@@ -180,6 +239,54 @@ export class WorldInput {
         }
     };
 
+    #onContextMenu = (event: MouseEvent): void => {
+        event.preventDefault();
+    };
+
+    #onKeyDown = (event: KeyboardEvent): void => {
+        const target = event.target as HTMLElement | null;
+        if (
+            target &&
+            (target.tagName === 'INPUT' ||
+                target.tagName === 'TEXTAREA' ||
+                target.isContentEditable)
+        ) {
+            return;
+        }
+        const key = event.key.toLowerCase();
+        if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+            this.#keys.add(key);
+        }
+    };
+
+    #onKeyUp = (event: KeyboardEvent): void => {
+        this.#keys.delete(event.key.toLowerCase());
+    };
+
+    #onBlur = (): void => {
+        this.#keys.clear();
+    };
+
+    #updateKeyboardPan(dt: number): void {
+        if (dt <= 0 || this.#keys.size === 0) return;
+        let x = 0;
+        let y = 0;
+        if (this.#keys.has('a') || this.#keys.has('arrowleft')) x -= 1;
+        if (this.#keys.has('d') || this.#keys.has('arrowright')) x += 1;
+        if (this.#keys.has('w') || this.#keys.has('arrowup')) y += 1;
+        if (this.#keys.has('s') || this.#keys.has('arrowdown')) y -= 1;
+        if (x === 0 && y === 0) return;
+        const len = Math.hypot(x, y) || 1;
+        // Scale pixel-equivalent pan from world speed.
+        const width = Math.max(1, this.#canvas.clientWidth);
+        const worldPerPixel =
+            (this.#camera.instance.right - this.#camera.instance.left) /
+            (this.#camera.instance.zoom * width);
+        const pixelsPerWorld = worldPerPixel > 0 ? 1 / worldPerPixel : 60;
+        const speed = config.camera.panKeySpeed * dt * pixelsPerWorld;
+        this.#camera.panByPixels(-(x / len) * speed, (y / len) * speed);
+    }
+
     #beginPinch(): void {
         const [first, second] = [...this.#pointers.values()];
         first.moved = true;
@@ -187,6 +294,8 @@ export class WorldInput {
         this.#pinch = {
             distance: Math.max(1, Math.hypot(first.x - second.x, first.y - second.y)),
             zoom: this.#camera.zoom,
+            centerX: (first.x + second.x) / 2,
+            centerY: (first.y + second.y) / 2,
         };
         this.#setHover(null);
     }
@@ -196,7 +305,15 @@ export class WorldInput {
         const [first, second] = [...this.#pointers.values()];
         if (!first || !second) return;
         const distance = Math.hypot(first.x - second.x, first.y - second.y);
+        const centerX = (first.x + second.x) / 2;
+        const centerY = (first.y + second.y) / 2;
+        // Pan by centroid movement, zoom by distance ratio (map-style).
+        this.#camera.panByPixels(centerX - this.#pinch.centerX, centerY - this.#pinch.centerY);
         this.#camera.setZoom(this.#pinch.zoom * (distance / this.#pinch.distance));
+        this.#pinch.centerX = centerX;
+        this.#pinch.centerY = centerY;
+        this.#pinch.distance = Math.max(1, distance);
+        this.#pinch.zoom = this.#camera.zoom;
     }
 
     #tap(clientX: number, clientY: number, restoreHover: boolean): void {
@@ -256,7 +373,12 @@ export class WorldInput {
         while (node) {
             const spot = node.userData.cell as Vec2 | undefined;
             const nodeTask = node.userData.taskId as string | undefined;
-            if (nodeTask && !taskId) taskId = nodeTask;
+            // Ignore completed objects: they may still be rendered (lit torches)
+            // or hidden (cleared snow/brambles) and must not swallow tile clicks.
+            if (nodeTask && !taskId) {
+                const task = getTask(nodeTask);
+                if (task && task.state === 'pending') taskId = nodeTask;
+            }
             if (spot) {
                 const cell = cellAt(world, spot.x, spot.z);
                 // The torch mesh is tiny: also treat a click on its whole tile

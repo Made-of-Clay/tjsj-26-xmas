@@ -48,20 +48,48 @@ function makeMarker(color: string, ringOpacity: number, tintOpacity: number): Ma
     return { group, ring, tint };
 }
 
+function disposeObject(root: Group): void {
+    const geometries = new Set<BufferGeometry>();
+    const materials = new Set<Material>();
+    root.traverse((object) => {
+        if (!(object instanceof Mesh)) return;
+        geometries.add(object.geometry);
+        const material = object.material;
+        if (Array.isArray(material)) {
+            for (const entry of material) materials.add(entry);
+        } else {
+            materials.add(material);
+        }
+    });
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
+}
+
 /** Soft ring + tint on the hovered tile, plus a fading flash for taps. */
 export class TileHighlight {
     readonly root = new Group();
     #hover: Marker;
     #flash: Marker;
+    #selection: Marker;
+    #standGroup = new Group();
+    #standMarkers: Marker[] = [];
     #flashStarted = 0;
 
     constructor() {
         this.#hover = makeMarker('#ffe9c4', 0.55, 0.1);
         this.#flash = makeMarker('#ffd08a', 0.85, 0.18);
+        this.#selection = makeMarker('#9fe7ff', 0.9, 0.16);
         this.#hover.group.name = 'tile-highlight-hover';
         this.#flash.group.name = 'tile-highlight-flash';
+        this.#selection.group.name = 'tile-highlight-selection';
+        this.#standGroup.name = 'tile-highlight-stands';
         this.root.name = 'tile-highlight';
-        this.root.add(this.#hover.group, this.#flash.group);
+        this.root.add(
+            this.#hover.group,
+            this.#flash.group,
+            this.#selection.group,
+            this.#standGroup,
+        );
     }
 
     setHover(spot: Vec2 | null): void {
@@ -81,6 +109,34 @@ export class TileHighlight {
         this.#flashStarted = performance.now();
     }
 
+    /** Highlight the selected object's tile and its valid stand spots. */
+    setSelection(target: Vec2 | null, standSpots: Vec2[]): void {
+        if (!target) {
+            this.#selection.group.visible = false;
+            this.#clearStandMarkers();
+            return;
+        }
+        this.#selection.group.position.set(target.x, 0.048, target.z);
+        this.#selection.group.visible = true;
+
+        this.#clearStandMarkers();
+        for (const spot of standSpots) {
+            const marker = makeMarker('#b8ffd0', 0.65, 0.1);
+            marker.group.position.set(spot.x, 0.046, spot.z);
+            marker.group.visible = true;
+            this.#standGroup.add(marker.group);
+            this.#standMarkers.push(marker);
+        }
+    }
+
+    #clearStandMarkers(): void {
+        for (const marker of this.#standMarkers) {
+            this.#standGroup.remove(marker.group);
+            disposeObject(marker.group);
+        }
+        this.#standMarkers = [];
+    }
+
     update(now: number): void {
         if (!this.#flash.group.visible) return;
         const progress = Math.min(1, (now - this.#flashStarted) / config.input.tapFlashMs);
@@ -91,19 +147,7 @@ export class TileHighlight {
     }
 
     dispose(): void {
-        const geometries = new Set<BufferGeometry>();
-        const materials = new Set<Material>();
-        this.root.traverse((object) => {
-            if (!(object instanceof Mesh)) return;
-            geometries.add(object.geometry);
-            const material = object.material;
-            if (Array.isArray(material)) {
-                for (const entry of material) materials.add(entry);
-            } else {
-                materials.add(material);
-            }
-        });
-        for (const geometry of geometries) geometry.dispose();
-        for (const material of materials) material.dispose();
+        this.#clearStandMarkers();
+        disposeObject(this.root);
     }
 }

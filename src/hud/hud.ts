@@ -1,5 +1,6 @@
 import { copy } from './copy';
 import type { TaskCounts } from '../tasks/taskStore';
+import type { ScoreSummary } from '../game/scoreStore';
 
 /**
  * DOM overlay above the canvas: title card, task counters, finale banner,
@@ -8,9 +9,9 @@ import type { TaskCounts } from '../tasks/taskStore';
  * always reach the canvas.
  */
 export interface Hud {
-    update(counts: TaskCounts): void;
+    update(counts: TaskCounts, score: ScoreSummary): void;
     /** Reveal the ending card, optionally with the swaddled-baby portrait. */
-    showFinale(portrait?: HTMLCanvasElement): void;
+    showFinale(score: ScoreSummary, portrait?: HTMLCanvasElement): void;
     showSkipHint(): void;
     hideSkipHint(): void;
     reset(): void;
@@ -22,6 +23,11 @@ function slot(className: string, text: string, slotName: string): HTMLElement {
     element.textContent = text;
     element.dataset.copySlot = slotName;
     return element;
+}
+
+function starText(stars: number): string {
+    const clamped = Math.max(0, Math.min(3, Math.floor(stars)));
+    return `${'★'.repeat(clamped)}${'☆'.repeat(3 - clamped)}`;
 }
 
 export function createHud(): Hud {
@@ -39,7 +45,8 @@ export function createHud(): Hud {
     counters.className = 'hud-counters';
     const snow = slot('hud-counter', '', 'snowLabel');
     const lamps = slot('hud-counter', '', 'lampsLabel');
-    counters.append(snow, lamps);
+    const movesEl = slot('hud-counter', '', 'movesLabel');
+    counters.append(snow, lamps, movesEl);
 
     // Finale card (hidden until all-tasks-complete): portrait, then verse.
     const finale = document.createElement('div');
@@ -49,6 +56,10 @@ export function createHud(): Hud {
     finale.appendChild(portrait);
     finale.appendChild(slot('hud-finale-title', copy.finaleTitle, 'finaleTitle'));
     finale.appendChild(slot('hud-finale-body', copy.finaleBody, 'finaleBody'));
+    const scoreLine = slot('hud-score-stars', '', 'score');
+    const scoreDetail = slot('hud-score-detail', '', 'scoreDetail');
+    const scoreMeta = slot('hud-score-meta', '', 'scoreMeta');
+    finale.append(scoreLine, scoreDetail, scoreMeta);
 
     // Credits (bottom corner) + cutscene skip hint (bottom centre).
     const credits = slot('hud-credits', copy.credits, 'credits');
@@ -58,12 +69,21 @@ export function createHud(): Hud {
     document.body.appendChild(root);
 
     return {
-        update(counts) {
+        update(counts, score) {
             snow.textContent = `${copy.snowLabel} ${counts.snow.done}/${counts.snow.total}`;
             lamps.textContent = `${copy.lampsLabel} ${counts.lamps.done}/${counts.lamps.total}`;
+            movesEl.textContent = `${copy.movesLabel} ${score.moves} (Par ${score.par})`;
         },
-        showFinale(portraitCanvas) {
+        showFinale(score, portraitCanvas) {
             if (portraitCanvas) portrait.replaceChildren(portraitCanvas);
+            scoreLine.textContent = starText(score.stars);
+            scoreDetail.textContent = `${copy.movesLabel}: ${score.moves} (Par ${score.par})`;
+            const best =
+                score.bestForSeed === null
+                    ? '—'
+                    : `${score.bestForSeed}${score.moves <= score.bestForSeed ? ' (new!)' : ''}`;
+            const avg = score.average === null ? '—' : score.average.toFixed(1);
+            scoreMeta.textContent = `Best for this seed: ${best} · Your avg: ${avg}`;
             finale.classList.remove('hidden');
             skipHint.classList.add('hidden');
         },
@@ -75,6 +95,10 @@ export function createHud(): Hud {
         },
         reset() {
             finale.classList.add('hidden');
+            scoreLine.textContent = '';
+            scoreDetail.textContent = '';
+            scoreMeta.textContent = '';
+            portrait.replaceChildren();
         },
     };
 }
