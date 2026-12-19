@@ -22,7 +22,7 @@ import { createTutorial } from './hud/tutorial';
 import { Finale } from './finale/finale';
 import { createBabyPortrait, type BabyPortrait } from './finale/babyPortrait';
 import { addFinaleDevGui } from './finale/devGui';
-import { completeTask, getTask, getTaskCounts, setTasks, taskEvents } from './tasks/taskStore';
+import { completeTask, getTask, getTasks, getTaskCounts, setTasks, taskEvents } from './tasks/taskStore';
 import { scatterTasks } from './tasks/scatterTasks';
 import { createTaskObjects, type TaskObject } from './tasks/taskMeshes';
 import {
@@ -207,7 +207,70 @@ function randomSeed(): number {
 
 let followPlayer = true;
 let gameStarted = false;
-const tutorial = createTutorial();
+
+function projectWorldToScreen(worldPos: Vector3, padding = 28): DOMRect | null {
+    // Tutorial can query before a render tick; make sure matrices are current.
+    camera.instance.updateWorldMatrix(true, false);
+    camera.instance.updateMatrixWorld();
+    const projected = worldPos.clone();
+    // project() needs matrixWorldInverse; compute it explicitly for safety.
+    (camera.instance as any).matrixWorldInverse.copy(camera.instance.matrixWorld).invert();
+    projected.applyMatrix4((camera.instance as any).matrixWorldInverse).applyMatrix4(camera.instance.projectionMatrix);
+    // Behind camera or wildly off-screen => no usable spotlight.
+    if (projected.z < -1 || projected.z > 1) return null;
+    const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+    if (x < -100 || x > window.innerWidth + 100 || y < -100 || y > window.innerHeight + 100) return null;
+    return new DOMRect(x - padding, y - padding, padding * 2, padding * 2);
+}
+
+function focusWorldTask(kind: 'snow' | 'lamp' | 'bramble', lift: number, padding: number): DOMRect | null {
+    const world = getWorld();
+    const candidates = getTasks().filter((t) => t.kind === kind);
+    if (candidates.length === 0) return null;
+    // Prefer a pending task closest to the villager so it's likely on/near screen.
+    const origin = villager.cell;
+    const sorted = [...candidates].sort((a, b) => {
+        if (a.state !== b.state) return a.state === 'pending' ? -1 : 1;
+        const da = Math.abs(a.cell.x - origin.x) + Math.abs(a.cell.z - origin.z);
+        const db = Math.abs(b.cell.x - origin.x) + Math.abs(b.cell.z - origin.z);
+        return da - db;
+    });
+    for (const task of sorted) {
+        const at = cellToWorld(world, task.cell);
+        const rect = projectWorldToScreen(new Vector3(at.x, at.y + lift, at.z), padding);
+        if (rect) return rect;
+    }
+    // If none project on-screen (unlikely), project the nearest anyway.
+    const task = sorted[0];
+    const at = cellToWorld(world, task.cell);
+    return projectWorldToScreen(new Vector3(at.x, at.y + lift, at.z), padding);
+}
+
+function tutorialFocusTarget(index: number): HTMLElement | DOMRect | null {
+    // Spotlight actual in-world objects so each concept is tied to a visible thing.
+    // 0: objective -> a snow pile
+    // 1: torches -> a torch
+    // 2: sticks/points -> sticks (brambles)
+    // 3: how-to -> a snow pile (concrete target for the interaction instructions)
+    if (index === 0) {
+        return focusWorldTask('snow', 0.2, 34) ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(1)');
+    }
+    if (index === 1) {
+        return focusWorldTask('lamp', 0.75, 38) ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(2)');
+    }
+    if (index === 2) {
+        return focusWorldTask('bramble', 0.22, 36) ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(3)');
+    }
+    // Step 3: show a real object again (prefer torch, then snow) so "how to do it" points at something.
+    return (
+        focusWorldTask('lamp', 0.75, 38) ??
+        focusWorldTask('snow', 0.2, 34) ??
+        document.querySelector<HTMLElement>('#hud .hud-counters')
+    );
+}
+
+const tutorial = createTutorial({ resolveFocus: tutorialFocusTarget });
 
 function focusOnVillager(): void {
     camera.setFocus(new Vector3(villager.object.position.x, 0, villager.object.position.z));
