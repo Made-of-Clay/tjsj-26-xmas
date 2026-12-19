@@ -9,29 +9,26 @@ export interface Tutorial {
     shouldAutoShow(): boolean;
 }
 
+export type FocusTarget = HTMLElement | DOMRect | null;
+
 interface Step {
     title: string;
     body: string;
-    /** CSS selector for focus target; falls back to canvas center. */
-    focus?: string;
+}
+
+interface TutorialOptions {
+    /** Resolve the spotlight target for a step. Return null to use canvas center. */
+    resolveFocus?: (index: number) => FocusTarget;
 }
 
 function getSteps(): Step[] {
-    return copy.tutorialSteps.map((s, i) => ({
+    return copy.tutorialSteps.map((s) => ({
         title: s.title,
         body: s.body,
-        focus:
-            i === 0
-                ? '#hud .hud-counters'
-                : i === 1
-                  ? '#hud .hud-counters'
-                  : i === 2
-                    ? '#hud .hud-counters'
-                    : '#hud .hud-title-card',
     }));
 }
 
-export function createTutorial(): Tutorial {
+export function createTutorial(options: TutorialOptions = {}): Tutorial {
     const steps = getSteps();
     let index = 0;
     let openState = false;
@@ -75,19 +72,19 @@ export function createTutorial(): Tutorial {
         return Math.max(min, Math.min(max, n));
     }
 
+    function resolveRect(): DOMRect {
+        const target = options.resolveFocus?.(index) ?? null;
+        if (target instanceof DOMRect) return target;
+        if (target instanceof HTMLElement) return target.getBoundingClientRect();
+        // Center of canvas as fallback focus.
+        const cx = window.innerWidth / 2;
+        const cy = window.innerHeight / 2;
+        return new DOMRect(cx - 90, cy - 70, 180, 140);
+    }
+
     function position(): void {
-        const step = steps[index];
-        const target = step.focus ? document.querySelector<HTMLElement>(step.focus) : null;
         const pad = 10;
-        let rect: DOMRect;
-        if (target) {
-            rect = target.getBoundingClientRect();
-        } else {
-            // Center of canvas as fallback focus.
-            const cx = window.innerWidth / 2;
-            const cy = window.innerHeight / 2;
-            rect = new DOMRect(cx - 90, cy - 70, 180, 140);
-        }
+        const rect = resolveRect();
         const left = clamp(rect.left - pad, 8, window.innerWidth - 40);
         const top = clamp(rect.top - pad, 8, window.innerHeight - 40);
         const width = clamp(rect.width + pad * 2, 80, window.innerWidth - left - 8);
@@ -115,6 +112,7 @@ export function createTutorial(): Tutorial {
         title.textContent = step.title;
         body.textContent = step.body;
         nextBtn.textContent = index === steps.length - 1 ? copy.tutorialDone : copy.tutorialNext;
+        // Position now; the rAF loop keeps world-projected targets aligned.
         position();
     }
 
@@ -126,12 +124,21 @@ export function createTutorial(): Tutorial {
         }
     }
 
+    let raf = 0;
+    function tickPosition(): void {
+        if (!openState) return;
+        position();
+        raf = window.requestAnimationFrame(tickPosition);
+    }
+
     function close(mark = false): void {
         if (mark) markSeen();
         openState = false;
         root.classList.add('hidden');
         root.setAttribute('aria-hidden', 'true');
         window.removeEventListener('resize', position);
+        if (raf) window.cancelAnimationFrame(raf);
+        raf = 0;
     }
 
     function open(startAt = 0): void {
@@ -141,6 +148,8 @@ export function createTutorial(): Tutorial {
         root.setAttribute('aria-hidden', 'false');
         render();
         window.addEventListener('resize', position);
+        if (raf) window.cancelAnimationFrame(raf);
+        raf = window.requestAnimationFrame(tickPosition);
     }
 
     skipBtn.addEventListener('click', (e) => {

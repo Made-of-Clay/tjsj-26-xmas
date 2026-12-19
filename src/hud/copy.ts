@@ -49,20 +49,20 @@ export const copy = {
     tutorialSkip: 'Skip tutorial',
     tutorialSteps: [
         {
-            title: 'Select a task',
-            body: 'Click a snow pile or torch to select it. Green tiles show where you can stand to interact.',
+            title: 'Clear the snow',
+            body: 'This is a snow pile. Your goal is to clear every snow pile and light every torch to prepare the way. (Sticks/brambles are optional.)',
         },
         {
-            title: 'Move with care',
-            body: 'Click the ground to move. Each tile step counts toward your Steps (try to beat Par).',
+            title: 'Light the torches',
+            body: 'This is a torch. Light all of them to finish. Click a torch (or a snow pile) to select it — green tiles show where you can stand.',
         },
         {
-            title: 'Do the work',
-            body: 'Stand on a green tile, then click the selected object to clear snow or light the torch.',
+            title: 'Sticks & points',
+            body: 'These are sticks (brambles). Clearing them is optional and refunds 2 Steps. Each tile move costs 1 Step: at/under Par = 3 stars, a bit over = 2, more = 1.',
         },
         {
-            title: 'Prepare the way',
-            body: 'Clear snow and light all torches to finish. Brambles are optional and refund 2 steps when cleared.',
+            title: 'How to do it',
+            body: 'Click the ground to move. Stand on a green tile by a selected snow pile, torch, or sticks, then click it again to clear/light it.',
         },
     ],
 } as const;

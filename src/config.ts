@@ -249,10 +249,10 @@ export const config: GameConfig = {
         panLimit: 8.5,
         panKeySpeed: 6,
         initialZoomByViewport: [
-            { maxViewport: 480, zoom: 1.15 },
-            { maxViewport: 720, zoom: 1.08 },
-            { maxViewport: 1100, zoom: 1 },
-            { maxViewport: Number.POSITIVE_INFINITY, zoom: 0.94 },
+            { maxViewport: 480, zoom: 2.15 },
+            { maxViewport: 720, zoom: 2.08 },
+            { maxViewport: 1100, zoom: 2 },
+            { maxViewport: Number.POSITIVE_INFINITY, zoom: 1.94 },
         ],
     },
     lighting: {
