@@ -1,31 +1,59 @@
+import { config } from '../config';
 import { isMuted } from './sfx';
 
 /**
- * Ambient music loop.
- *
- * TODO(asset): Drop your ambient loop at `public/audio/ambient.mp3` (or change
- * AMBIENT_MUSIC_URL below). The file is intentionally not bundled; missing file
- * fails silently until you add it.
+ * Ambient music: alternates between the two town tracks.
+ * Starts on a user gesture (start overlay) and loops by alternating on track end.
  */
-const AMBIENT_MUSIC_URL = '/audio/ambient.mp3'; // <-- update when you add the file
+const MUSIC_TRACKS = ['/music/BethlehemNight-1-2.mp3', '/music/BethlehemNight-2.mp3'];
 
 let audio: HTMLAudioElement | null = null;
+let trackIndex = 0;
 let started = false;
 let loadFailed = false;
 
+function pickNextIndex(): number {
+    return (trackIndex + 1) % MUSIC_TRACKS.length;
+}
+
 function ensureAudio(): HTMLAudioElement {
     if (audio) return audio;
-    audio = new Audio(AMBIENT_MUSIC_URL);
-    audio.loop = true;
+    audio = new Audio(MUSIC_TRACKS[trackIndex]);
     audio.preload = 'auto';
-    audio.volume = 0.35;
+    audio.loop = false;
+    audio.volume = 0.35 * config.audio.volume;
+    audio.addEventListener('ended', () => {
+        if (loadFailed) return;
+        trackIndex = pickNextIndex();
+        playCurrentTrack();
+    });
     audio.addEventListener('error', () => {
-        loadFailed = true;
+        // Try the next track once; if both fail, stay silent.
+        if (!loadFailed) {
+            loadFailed = MUSIC_TRACKS.length <= 1;
+            if (trackIndex < MUSIC_TRACKS.length - 1) {
+                trackIndex = pickNextIndex();
+                loadFailed = false;
+                playCurrentTrack();
+            } else {
+                loadFailed = true;
+            }
+        }
     });
     return audio;
 }
 
-/** Call from a user gesture (Start). Starts looping music unless muted/missing. */
+function playCurrentTrack(): void {
+    if (!audio || !started || loadFailed || isMuted()) return;
+    audio.src = MUSIC_TRACKS[trackIndex];
+    audio.volume = 0.35 * config.audio.volume;
+    audio.currentTime = 0;
+    void audio.play().catch(() => {
+        // Missing file / autoplay policy / unsupported format: stay silent.
+    });
+}
+
+/** Call from a user gesture (Start). Starts music unless muted/missing. */
 export function startAmbientMusic(): void {
     if (loadFailed) return;
     const el = ensureAudio();
@@ -34,6 +62,10 @@ export function startAmbientMusic(): void {
         el.pause();
         return;
     }
+    // If already playing the current track, don't restart.
+    if (!el.paused) return;
+    el.src = MUSIC_TRACKS[trackIndex];
+    el.volume = 0.35 * config.audio.volume;
     void el.play().catch(() => {
         // Missing file / autoplay policy / unsupported format: stay silent.
     });
@@ -41,6 +73,7 @@ export function startAmbientMusic(): void {
 
 export function syncAmbientMusic(): void {
     if (!audio || !started || loadFailed) return;
+    audio.volume = 0.35 * config.audio.volume;
     if (isMuted()) {
         audio.pause();
     } else {
