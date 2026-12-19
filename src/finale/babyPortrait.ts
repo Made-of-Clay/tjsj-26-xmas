@@ -63,6 +63,16 @@ export function createBabyPortrait(): BabyPortrait {
     baby.add(createSwaddledBaby());
     scene.add(baby);
 
+    const applyRotation = () => {
+        const r = config.finale.babyRotationDeg;
+        baby.rotation.set(
+            MathUtils.degToRad(r.x),
+            MathUtils.degToRad(r.y),
+            MathUtils.degToRad(r.z),
+        );
+    };
+    applyRotation();
+
     const target = new Vector3(0.012, -0.01, 0.03);
     const camera = new PerspectiveCamera(32, WIDTH / HEIGHT, 0.01, 10);
     camera.position.set(0.17, 0.4, 0.31);
@@ -77,9 +87,11 @@ export function createBabyPortrait(): BabyPortrait {
         canvas,
         update(dt) {
             time += dt;
-            // Barely-there turn and breathing bob keep the portrait alive.
+            // Barely-there turn and breathing bob keep the portait alive.
             baby.rotation.y = Math.sin(time * 0.45) * 0.16;
-            baby.position.y = Math.sin(time * 1.1) * 0.002;
+            baby.rotation.y = Math.sin(time * 1.1) * 0.002;
+            // Apply live so dev-GUI tweaks show immediately.
+            applyRotation();
             renderer.render(scene, camera);
         },
     };

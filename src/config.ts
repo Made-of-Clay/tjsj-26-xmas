@@ -111,6 +111,8 @@ export interface GameConfig {
     };
     finale: {
         walkSpeed: number;
+        /** Finale-card baby portrait rotation in degrees (whole body). */
+        babyRotationDeg: { x: number; y: number; z: number };
     };
     audio: {
         /** Master gain for the synthesized cues (0 = silent). */
@@ -278,6 +280,7 @@ export const config: GameConfig = {
     },
     finale: {
         walkSpeed: 1.4,
+        babyRotationDeg: { x: 7, y: -11, z: -24 },
     },
     audio: {
         volume: 0.55,
