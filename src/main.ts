@@ -4,7 +4,7 @@ import Stats from 'stats.js';
 import './style.css';
 import { addLights } from './addLights';
 import { addHelpers } from './addHelpers';
-import { playClick, playLampChime, unlockAudio, isMuted, setMuted } from './audio/sfx';
+import { playClick, playLampChime, playFireWoosh, playSnowClear, playBrambleClear, unlockAudio, isMuted, setMuted } from './audio/sfx';
 import { startAmbientMusic, syncAmbientMusic } from './audio/music';
 import { isCompactDevice } from './helpers/responsiveness';
 import { config } from './config';
@@ -313,6 +313,7 @@ taskEvents.on('task-completed', (task) => {
     const position = new Vector3(at.x, at.y, at.z);
     if (task.kind === 'lamp' && object.glass) {
         lightLamp(object.glass, position);
+        playFireWoosh();
         playLampChime();
     } else {
         object.root.visible = false; // mesh removal for snow/brambles
@@ -320,6 +321,8 @@ taskEvents.on('task-completed', (task) => {
         // through to the tile mesh underneath (else cleared spots eat clicks).
         object.root.userData.pickable = false;
         if (worldRoot) input.setWorldRoot(worldRoot);
+        if (task.kind === 'snow') playSnowClear();
+        if (task.kind === 'bramble') playBrambleClear();
     }
     spawnBurst(scene, position, task.kind);
     if (task.kind === 'bramble') {

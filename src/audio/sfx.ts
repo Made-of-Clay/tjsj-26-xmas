@@ -1,17 +1,59 @@
 import { config } from '../config';
 
 /**
- * Stage 2 audio: short synthesized cues, no sampled files and no attribution.
+ * Audio: short synthesized cues + sampled SFX.
  * Created lazily on the first gesture to respect browser autoplay rules.
  */
 let context: AudioContext | null = null;
 let muted = false;
+const activeSamples = new Set<HTMLAudioElement>();
+
+const SNOW_SCOOP_SOUNDS = [
+    '/sounds/snow-scoop-1.mp3',
+    '/sounds/snow-scoop-2.mp3',
+    '/sounds/snow-scoop-3.mp3',
+];
+const STICK_SOUNDS = ['/sounds/sticks-1.mp3', '/sounds/sticks-2.mp3', '/sounds/sticks-3.mp3'];
+const FIRE_WOOSH_SOUND = '/sounds/fire-woosh.mp3';
+
+function pickRandom(items: string[]): string {
+    return items[Math.floor(Math.random() * items.length)];
+}
+
+function stopActiveSamples(): void {
+    for (const audio of activeSamples) {
+        audio.pause();
+        audio.currentTime = 0;
+    }
+    activeSamples.clear();
+}
+
+function playSample(url: string, volume = 1): void {
+    if (muted) return;
+    try {
+        const audio = new Audio(url);
+        audio.preload = 'auto';
+        audio.volume = Math.max(0, Math.min(1, volume * config.audio.volume));
+        activeSamples.add(audio);
+        const cleanup = () => {
+            activeSamples.delete(audio);
+        };
+        audio.addEventListener('ended', cleanup, { once: true });
+        audio.addEventListener('error', cleanup, { once: true });
+        void audio.play().catch(() => {
+            cleanup();
+        });
+    } catch {
+        // Ignore unsupported/missing audio.
+    }
+}
 
 export function setMuted(value: boolean): void {
     muted = value;
     if (muted) {
         // Pause/resume is handled by the music module; SFX are one-shots so we
         // just gate future playback. Suspending context also silences any ringing.
+        stopActiveSamples();
         if (context && context.state === 'running') void context.suspend();
     } else if (context && context.state === 'suspended') {
         void context.resume();
@@ -114,6 +156,21 @@ export function playLampChime(): void {
             delay: index * 0.06,
         });
     });
+}
+
+/** Fire whoosh layered over lamp lighting. */
+export function playFireWoosh(): void {
+    playSample(FIRE_WOOSH_SOUND, 0.9);
+}
+
+/** Snow-clearing scoop (random variant). */
+export function playSnowClear(): void {
+    playSample(pickRandom(SNOW_SCOOP_SOUNDS), 0.9);
+}
+
+/** Bramble/stick pickup (random variant). */
+export function playBrambleClear(): void {
+    playSample(pickRandom(STICK_SOUNDS), 0.9);
 }
 
 /** Wobbly, filtered bleat for the optional sheep in step 08. */
