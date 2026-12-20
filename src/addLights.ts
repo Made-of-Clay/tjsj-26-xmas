@@ -4,7 +4,12 @@ import { getGui } from './getGui';
 import { getScene } from './getScene';
 import { isCompactDevice } from './helpers/responsiveness';
 
-export function addLights() {
+export interface Lights {
+    moonLight: DirectionalLight;
+    setMoonIntensity(value: number): void;
+}
+
+export function addLights(): Lights {
     const gui = getGui();
     const lightsFolder = gui.addFolder('Lights');
     const { ambientColor, ambientIntensity, moonColor, moonIntensity, moonPosition } =
@@ -49,4 +54,11 @@ export function addLights() {
 
     const scene = getScene();
     scene.add(ambientLight, moonLight, moonLight.target, moonHelper);
+
+    return {
+        moonLight,
+        setMoonIntensity(value: number) {
+            moonLight.intensity = value;
+        },
+    };
 }
