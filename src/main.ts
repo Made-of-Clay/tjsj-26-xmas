@@ -1,4 +1,5 @@
-import { Color, Group, PCFShadowMap, Timer, Vector3 } from 'three';
+import { Box3, Color, Group, PCFShadowMap, Timer, Vector3 } from 'three';
+import type { Object3D } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import Stats from 'stats.js';
 import './style.css';
@@ -72,7 +73,7 @@ renderer.shadowMap.type = PCFShadowMap;
 const scene = getScene();
 scene.background = new Color(config.visual.background);
 
-addLights();
+const lights = addLights();
 
 const camera = new ProjectCamera(canvas);
 scene.add(camera.instance);
@@ -208,7 +209,7 @@ function randomSeed(): number {
 let followPlayer = true;
 let gameStarted = false;
 
-function projectWorldToScreen(worldPos: Vector3, padding = 28): DOMRect | null {
+function projectPoint(worldPos: Vector3): { x: number; y: number; z: number } | null {
     // Tutorial can query before a render tick; make sure matrices are current.
     camera.instance.updateWorldMatrix(true, false);
     camera.instance.updateMatrixWorld();
@@ -220,12 +221,69 @@ function projectWorldToScreen(worldPos: Vector3, padding = 28): DOMRect | null {
     if (projected.z < -1 || projected.z > 1) return null;
     const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
     const y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
-    if (x < -100 || x > window.innerWidth + 100 || y < -100 || y > window.innerHeight + 100) return null;
-    return new DOMRect(x - padding, y - padding, padding * 2, padding * 2);
+    return { x, y, z: projected.z };
 }
 
-function focusWorldTask(kind: 'snow' | 'lamp' | 'bramble', lift: number, padding: number): DOMRect | null {
-    const world = getWorld();
+function projectObjectToScreenRect(
+    object: Object3D,
+    padding = 18,
+    minSize = 56,
+): DOMRect | null {
+    // Ensure world matrices are current for bounds measurement.
+    object.updateWorldMatrix(true, true);
+    const box = new Box3().setFromObject(object);
+    if (box.isEmpty()) return null;
+
+    const { min, max } = box;
+    const corners = [
+        new Vector3(min.x, min.y, min.z),
+        new Vector3(min.x, min.y, max.z),
+        new Vector3(min.x, max.y, min.z),
+        new Vector3(min.x, max.y, max.z),
+        new Vector3(max.x, min.y, min.z),
+        new Vector3(max.x, min.y, max.z),
+        new Vector3(max.x, max.y, min.z),
+        new Vector3(max.x, max.y, max.z),
+    ];
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    let visible = 0;
+    for (const corner of corners) {
+        const p = projectPoint(corner);
+        if (!p) continue;
+        visible++;
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
+    }
+    if (visible === 0) return null;
+
+    // Add padding and enforce a minimum spotlight size.
+    minX -= padding;
+    minY -= padding;
+    maxX += padding;
+    maxY += padding;
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const width = Math.max(minSize, maxX - minX);
+    const height = Math.max(minSize, maxY - minY);
+    minX = cx - width / 2;
+    maxX = cx + width / 2;
+    minY = cy - height / 2;
+    maxY = cy + height / 2;
+
+    // Reject if completely off-screen.
+    if (maxX < -100 || minX > window.innerWidth + 100 || maxY < -100 || minY > window.innerHeight + 100) {
+        return null;
+    }
+    return new DOMRect(minX, minY, maxX - minX, maxY - minY);
+}
+
+function focusWorldTask(kind: 'snow' | 'lamp' | 'bramble'): DOMRect | null {
     const candidates = getTasks().filter((t) => t.kind === kind);
     if (candidates.length === 0) return null;
     // Prefer a pending task closest to the villager so it's likely on/near screen.
@@ -237,14 +295,17 @@ function focusWorldTask(kind: 'snow' | 'lamp' | 'bramble', lift: number, padding
         return da - db;
     });
     for (const task of sorted) {
-        const at = cellToWorld(world, task.cell);
-        const rect = projectWorldToScreen(new Vector3(at.x, at.y + lift, at.z), padding);
+        const obj = taskObjects.get(task.id);
+        if (!obj) continue;
+        // Frame the full object (torch body+head / whole pile) instead of a single point.
+        const rect = projectObjectToScreenRect(obj.root, 18, kind === 'lamp' ? 72 : 64);
         if (rect) return rect;
     }
-    // If none project on-screen (unlikely), project the nearest anyway.
+    // If none project on-screen (unlikely), frame the nearest anyway.
     const task = sorted[0];
-    const at = cellToWorld(world, task.cell);
-    return projectWorldToScreen(new Vector3(at.x, at.y + lift, at.z), padding);
+    const obj = taskObjects.get(task.id);
+    if (!obj) return null;
+    return projectObjectToScreenRect(obj.root, 18, kind === 'lamp' ? 72 : 64);
 }
 
 function tutorialFocusTarget(index: number): HTMLElement | DOMRect | null {
@@ -252,25 +313,28 @@ function tutorialFocusTarget(index: number): HTMLElement | DOMRect | null {
     // 0: objective -> a snow pile
     // 1: torches -> a torch
     // 2: sticks/points -> sticks (brambles)
-    // 3: how-to -> a snow pile (concrete target for the interaction instructions)
+    // 3: how-to -> the player character
     if (index === 0) {
-        return focusWorldTask('snow', 0.2, 34) ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(1)');
+        return focusWorldTask('snow') ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(1)');
     }
     if (index === 1) {
-        return focusWorldTask('lamp', 0.75, 38) ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(2)');
+        return focusWorldTask('lamp') ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(2)');
     }
     if (index === 2) {
-        return focusWorldTask('bramble', 0.22, 36) ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(3)');
+        return focusWorldTask('bramble') ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(3)');
     }
-    // Step 3: show a real object again (prefer torch, then snow) so "how to do it" points at something.
+    // Step 4 (index 3): focus the whole player character (head-to-feet), not just the head.
     return (
-        focusWorldTask('lamp', 0.75, 38) ??
-        focusWorldTask('snow', 0.2, 34) ??
+        projectObjectToScreenRect(villager.object, 22, 84) ??
         document.querySelector<HTMLElement>('#hud .hud-counters')
     );
 }
 
-const tutorial = createTutorial({ resolveFocus: tutorialFocusTarget });
+const tutorial = createTutorial({
+    resolveFocus: tutorialFocusTarget,
+    onOpen: () => lights.setMoonIntensity(1),
+    onClose: () => lights.setMoonIntensity(config.lighting.moonIntensity),
+});
 
 function focusOnVillager(): void {
     camera.setFocus(new Vector3(villager.object.position.x, 0, villager.object.position.z));

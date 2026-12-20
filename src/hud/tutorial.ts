@@ -19,6 +19,8 @@ interface Step {
 interface TutorialOptions {
     /** Resolve the spotlight target for a step. Return null to use canvas center. */
     resolveFocus?: (index: number) => FocusTarget;
+    onOpen?: () => void;
+    onClose?: () => void;
 }
 
 function getSteps(): Step[] {
@@ -119,8 +121,8 @@ export function createTutorial(options: TutorialOptions = {}): Tutorial {
     function markSeen(): void {
         try {
             localStorage.setItem(SEEN_KEY, '1');
-        } catch {
-            // ignore
+        } catch (e) {
+            console.error(e);
         }
     }
 
@@ -132,6 +134,7 @@ export function createTutorial(options: TutorialOptions = {}): Tutorial {
     }
 
     function close(mark = false): void {
+        if (!openState) return;
         if (mark) markSeen();
         openState = false;
         root.classList.add('hidden');
@@ -139,6 +142,7 @@ export function createTutorial(options: TutorialOptions = {}): Tutorial {
         window.removeEventListener('resize', position);
         if (raf) window.cancelAnimationFrame(raf);
         raf = 0;
+        options.onClose?.();
     }
 
     function open(startAt = 0): void {
@@ -150,6 +154,7 @@ export function createTutorial(options: TutorialOptions = {}): Tutorial {
         window.addEventListener('resize', position);
         if (raf) window.cancelAnimationFrame(raf);
         raf = window.requestAnimationFrame(tickPosition);
+        options.onOpen?.();
     }
 
     skipBtn.addEventListener('click', (e) => {
