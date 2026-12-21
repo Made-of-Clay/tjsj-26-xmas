@@ -24,7 +24,7 @@ export function addLights(): Lights {
     moonLight.castShadow = true;
     const shadowSize = isCompactDevice()
         ? config.performance.compactShadowMapSize
-        : config.lighting.shadowMapSize;
+        : Math.min(config.lighting.shadowMapSize, 1024);
     moonLight.shadow.mapSize.set(shadowSize, shadowSize);
     moonLight.shadow.camera.near = 0.5;
     moonLight.shadow.camera.far = 45;

@@ -262,7 +262,7 @@ export const config: GameConfig = {
         moonIntensity: 0.25,
         moonPosition: [-7, 13, 6],
         shadowExtent: 9,
-        shadowMapSize: 2048,
+        shadowMapSize: 1024,
     },
     input: {
         tapSlopPx: 10,
@@ -341,8 +341,10 @@ export const config: GameConfig = {
         },
     },
     performance: {
-        maxPixelRatio: 2,
-        compactPixelRatio: 1.5,
+        // WebGPU postprocessing (MRT + bloom) allocates several full-res targets;
+        // keep DPR conservative to avoid VK_ERROR_OUT_OF_DEVICE_MEMORY on iGPUs.
+        maxPixelRatio: 1.25,
+        compactPixelRatio: 1,
         compactShadowMapSize: 1024,
     },
     visual: {
