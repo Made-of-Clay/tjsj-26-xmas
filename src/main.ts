@@ -57,7 +57,16 @@ import {
 const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
 const compact = isCompactDevice();
-const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true });
+// Default to the WebGL2 backend: stable on NVIDIA proprietary/Vulkan stacks where
+// WebGPU (Dawn/Vulkan) can hit VK_ERROR_OUT_OF_DEVICE_MEMORY/device-lost (e.g. T600).
+// Opt into native WebGPU with ?webgpu.
+const useWebGPU = new URLSearchParams(location.search).has('webgpu');
+const renderer = new WebGPURenderer({
+    canvas,
+    antialias: !useWebGPU,
+    alpha: true,
+    forceWebGL: !useWebGPU,
+});
 // TSL/Node materials need the renderer's backend ready before the first frame.
 await renderer.init();
 // Composer passes render in sequence; reset once per frame for an honest audit.
@@ -68,6 +77,13 @@ renderer.setPixelRatio(
         compact ? config.performance.compactPixelRatio : config.performance.maxPixelRatio,
     ),
 );
+if (useWebGPU) {
+    // Surface WebGPU device loss clearly (OOM/driver reset) instead of failing silently.
+    const device = (renderer.backend as unknown as { device?: { lost: Promise<unknown> } }).device;
+    device?.lost.then((info) => {
+        console.error('[renderer] WebGPU device lost', info);
+    });
+}
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFShadowMap;
 const scene = getScene();
