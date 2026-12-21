@@ -8,12 +8,16 @@ import {
     OctahedronGeometry,
 } from 'three';
 import { colorize, mergeParts } from '../helpers/vertexGeometry';
+import { hashCell } from './rng';
 import { DIRS, maskDirs, type EdgeMask, type GridCell } from './types';
 
 const PALETTE = {
     snow: ['#dde7f6', '#d6e1f2', '#e3ecf9'],
     road: '#8a7d71',
     roadLight: '#97897c',
+    // 1st-century cobblestone: warm limestone/sandstone mix with dusty mortar.
+    cobble: ['#9a8f82', '#8f8578', '#a79a8a', '#7f766c', '#b1a596'],
+    mortar: '#6f665d',
     wall: ['#8d7b6a', '#82705f', '#97836f'],
     roof: '#8f4348',
     roofSnow: '#eef4ff',
@@ -39,18 +43,98 @@ function slab(shade: number): BufferGeometry {
     return colorize(geometry, PALETTE.snow[shade % PALETTE.snow.length], 0.08, shade);
 }
 
+function cobbleStone(
+    x: number,
+    z: number,
+    w: number,
+    d: number,
+    h: number,
+    shade: number,
+    salt: number,
+): BufferGeometry {
+    // Slightly irregular top via a tapered box; keeps it low-poly but reads as stone.
+    const stone = new BoxGeometry(w, h, d);
+    // Taper the top a bit for a worn cobble look.
+    const pos = stone.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        if (y > 0) {
+            const j = 1 - (hashCell(i, salt, 31) - 0.5) * 0.18;
+            pos.setX(i, pos.getX(i) * j);
+            pos.setZ(i, pos.getZ(i) * j);
+        }
+    }
+    pos.needsUpdate = true;
+    stone.computeVertexNormals();
+    // Sit directly on the snow slab; keep tops low so they don't clip the avatar.
+    stone.translate(x, 0.002 + h / 2, z);
+    const tint = PALETTE.cobble[shade % PALETTE.cobble.length];
+    return colorize(stone, tint, 0.12, salt);
+}
+
+function addCobbleStrip(
+    parts: BufferGeometry[],
+    cx: number,
+    cz: number,
+    length: number,
+    width: number,
+    alongZ: boolean,
+    salt: number,
+): void {
+    // No mortar bed: snow shows through the gaps between stones.
+    const cols = 2;
+    const rows = Math.max(2, Math.round(length / 0.18));
+    const stoneW = (width - 0.1 - (cols - 1) * 0.05) / cols;
+    const stoneD = (length - 0.08 - (rows - 1) * 0.045) / rows;
+
+    for (let row = 0; row < rows; row++) {
+        const stagger = row % 2 === 0 ? 0 : (alongZ ? stoneW * 0.16 : stoneD * 0.16);
+        for (let col = 0; col < cols; col++) {
+            const jx = (hashCell(row, col, salt + 1) - 0.5) * 0.02;
+            const jz = (hashCell(row, col, salt + 2) - 0.5) * 0.018;
+            const jw = 1 + (hashCell(row, col, salt + 3) - 0.5) * 0.12;
+            const jd = 1 + (hashCell(row, col, salt + 4) - 0.5) * 0.12;
+            const h = 0.012 + hashCell(row, col, salt + 5) * 0.01;
+            const shade = Math.floor(hashCell(row, col, salt + 6) * PALETTE.cobble.length);
+
+            const localX =
+                -width / 2 +
+                0.05 +
+                stoneW / 2 +
+                col * (stoneW + 0.05) +
+                (alongZ ? stagger * (col === 0 ? 1 : -1) : 0);
+            const localZ =
+                -length / 2 +
+                0.04 +
+                stoneD / 2 +
+                row * (stoneD + 0.045) +
+                (alongZ ? 0 : stagger * (col === 0 ? 1 : -1));
+
+            const wx = alongZ ? cx + localX + jx : cx + localZ + jz;
+            const wz = alongZ ? cz + localZ + jz : cz + localX + jx;
+            const ww = alongZ ? stoneW * jw : stoneD * jd;
+            const wd = alongZ ? stoneD * jd : stoneW * jw;
+
+            parts.push(cobbleStone(wx, wz, ww, wd, h, shade, salt + row * 7 + col * 13));
+        }
+    }
+}
+
 function roadSurface(mask: EdgeMask): BufferGeometry {
     const parts: BufferGeometry[] = [];
-    const hub = new BoxGeometry(0.36, 0.02, 0.36);
-    hub.translate(0, 0.01, 0);
-    parts.push(colorize(hub, PALETTE.road, 0.05));
+
+    // Cobbles only (no solid road bed) so the snow slab shows between stones.
+    addCobbleStrip(parts, 0, 0, 0.36, 0.36, true, 100 + mask * 17);
 
     for (const dir of DIRS) {
         if (!(mask & (1 << dir))) continue;
-        const piece = new BoxGeometry(0.36, 0.02, 0.35);
-        piece.translate(0, 0.012, -0.345);
-        piece.rotateY((-dir * Math.PI) / 2);
-        parts.push(colorize(piece, PALETTE.roadLight, 0.04, dir));
+        const armLength = 0.31;
+        const armCenterOffset = 0.19 + armLength / 2;
+        const salt = 200 + dir * 37 + mask * 11;
+        if (dir === 0) addCobbleStrip(parts, 0, -armCenterOffset, armLength, 0.36, true, salt);
+        else if (dir === 2) addCobbleStrip(parts, 0, armCenterOffset, armLength, 0.36, true, salt);
+        else if (dir === 1) addCobbleStrip(parts, armCenterOffset, 0, armLength, 0.36, false, salt);
+        else addCobbleStrip(parts, -armCenterOffset, 0, armLength, 0.36, false, salt);
     }
 
     return mergeParts(parts);
