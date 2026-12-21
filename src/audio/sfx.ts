@@ -14,7 +14,7 @@ const SNOW_SCOOP_SOUNDS = [
     '/sounds/snow-scoop-3.mp3',
 ];
 const STICK_SOUNDS = ['/sounds/sticks-1.mp3', '/sounds/sticks-2.mp3', '/sounds/sticks-3.mp3'];
-const FIRE_WOOSH_SOUND = '/sounds/fire-woosh.mp3';
+const FIRE_WOOSH_SOUND = '/sounds/fire-woosh-4.mp3';
 
 function pickRandom(items: string[]): string {
     return items[Math.floor(Math.random() * items.length)];
@@ -160,7 +160,7 @@ export function playLampChime(): void {
 
 /** Fire whoosh layered over lamp lighting. */
 export function playFireWoosh(): void {
-    playSample(FIRE_WOOSH_SOUND, 0.9);
+    // playSample(FIRE_WOOSH_SOUND, 0.9);
 }
 
 /** Snow-clearing scoop (random variant). */
