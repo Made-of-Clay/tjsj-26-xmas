@@ -5,6 +5,7 @@ import { cellAt, cellToWorld, findWalkPath, neighboursOf, worldToCell } from '..
 import { isCellBlockedByPendingTask } from '../tasks/taskStore';
 import { getWorld } from '../world/worldStore';
 import type { Dir, GridCell, Vec2, WorldGrid } from '../world/types';
+import { PLAYER_FIGURE_SPEC } from '../models/modelFactories';
 import { createToyFigure, type ToyFigureRig, type ToyFigureSpec } from './toyFigure';
 
 export interface VillagerArrival {
@@ -64,19 +65,6 @@ const YAW_BY_DIR: Record<Dir, number> = {
     1: Math.PI / 2,
     2: 0,
     3: -Math.PI / 2,
-};
-
-/** Bearded innkeeper (player avatar), per `player-avatar.jpg`. */
-const VILLAGER_FIGURE: ToyFigureSpec = {
-    robe: '#6d4b3a',
-    trim: '#8c3f3f',
-    apron: '#e8dcc6',
-    skin: '#e6b189',
-    hair: '#5a4636',
-    hat: '#3f4d63',
-    beard: '#d8dde6',
-    seed: 3,
-    scale: 0.8,
 };
 
 function distance(a: Vec2, b: Vec2): number {
@@ -203,7 +191,7 @@ export class Villager {
      * pass a prebuilt rig (e.g. the donkey) to keep the same motion system.
      */
     constructor(
-        figure: ToyFigureSpec = VILLAGER_FIGURE,
+        figure: ToyFigureSpec = PLAYER_FIGURE_SPEC,
         rig: ToyFigureRig = createToyFigure(figure),
     ) {
         this.object.name = 'villager';
