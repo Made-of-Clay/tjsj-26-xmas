@@ -9,7 +9,7 @@ import {
 } from 'three';
 import { cellToWorld } from './grid';
 import { hashCell } from './rng';
-import { buildTileGeometry, makeMoundGeometry, makePineGeometry } from './tileGeometry';
+import { makePropGeometry, makeTileGeometry } from '../models/modelFactories';
 import type { WorldGrid } from './types';
 
 interface Placement {
@@ -85,7 +85,13 @@ export function renderWorld(world: WorldGrid): Group {
         const key = `${cell.tile}|${cell.roads}|${cell.buildings}|${cell.rotation}|${shade}`;
         let geometry = geometryCache.get(key);
         if (!geometry) {
-            geometry = buildTileGeometry(cell, shade);
+            geometry = makeTileGeometry({
+                tile: cell.tile,
+                roads: cell.roads,
+                buildings: cell.buildings,
+                rotation: cell.rotation,
+                shade,
+            });
             geometryCache.set(key, geometry);
         }
 
@@ -100,8 +106,8 @@ export function renderWorld(world: WorldGrid): Group {
     }
 
     const { pines, mounds } = collectProps(world);
-    addInstances(group, makePineGeometry(), propMaterial, pines);
-    addInstances(group, makeMoundGeometry(), propMaterial, mounds);
+    addInstances(group, makePropGeometry('pine'), propMaterial, pines);
+    addInstances(group, makePropGeometry('mound'), propMaterial, mounds);
 
     return group;
 }

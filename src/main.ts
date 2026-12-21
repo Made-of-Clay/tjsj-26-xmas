@@ -54,6 +54,15 @@ import {
     resetScore,
 } from './game/scoreStore';
 
+const modelPreviewMode = new URLSearchParams(location.search).has('models');
+if (modelPreviewMode) {
+    document.getElementById('start-overlay')?.classList.add('hidden');
+    const { runModelPreview } = await import('./modelPreview');
+    await runModelPreview();
+    // Model preview owns the page; keep module from running game init.
+    await new Promise<void>(() => {});
+}
+
 const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
 const compact = isCompactDevice();
