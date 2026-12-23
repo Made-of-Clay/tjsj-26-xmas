@@ -15,7 +15,7 @@ export const copy = {
     /** HUD-SLOT: label before the snow counter, e.g. "Snow cleared". */
     snowLabel: 'Snow Piles',
     /** HUD-SLOT: label before the lamp counter, e.g. "Lamps lit". */
-    lampsLabel: 'Lit Torches',
+    lampsLabel: 'Unlit Torches',
     /** HUD-SLOT: label before the move counter. */
     movesLabel: 'Steps',
     /** HUD-SLOT: finale card headline (shown when all tasks complete). */
@@ -26,7 +26,9 @@ export const copy = {
     /** HUD-SLOT: credits line (bottom corner). */
     credits: 'TODO(credits)',
     /** HUD-SLOT: cutscene skip hint, e.g. "press space to skip". */
-    skipHint: 'TODO(skip)',
+    skipHint: 'Skip Scene',
+    /** HUD-SLOT: desktop camera-pan hint (bottom centre). */
+    panHint: 'WASD / arrow keys to pan',
 
     // Start overlay
     startTagline: 'A small village waits in the winter night.',
@@ -38,6 +40,8 @@ export const copy = {
     newTownButton: 'New town',
     newGameButton: 'New Game',
     tutorialButton: 'Tutorial',
+    finaleMinimize: 'Look around',
+    showCardButton: 'Show Card',
     muteOnLabel: 'Sound: On',
     muteOffLabel: 'Sound: Off',
     followOnLabel: 'Follow: On',
@@ -50,7 +54,7 @@ export const copy = {
     tutorialSteps: [
         {
             title: 'Clear the snow',
-            body: 'This is a snow pile. Your goal is to clear every snow pile and light every torch to prepare the way. (Sticks/brambles are optional.)',
+            body: 'This is a snow pile. Your goal is to clear every snow pile and light every torch to prepare the way. (Sticks are optional & reduce your step count.)',
         },
         {
             title: 'Light the torches',
@@ -62,7 +66,7 @@ export const copy = {
         },
         {
             title: 'How to do it',
-            body: 'Click the ground to move. Stand on a green tile by a selected snow pile, torch, or sticks, then click it again to clear/light it.',
+            body: 'Click the ground to move. Stand on a green tile by a selected snow pile, torch, or sticks, then click it again to clear/light it. On a computer, drag with right/middle mouse or use WASD/arrow keys to pan the camera.',
         },
     ],
 } as const;

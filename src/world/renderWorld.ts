@@ -47,29 +47,26 @@ function addInstances(
     group.add(mesh);
 }
 
-function collectProps(world: WorldGrid): { pines: Placement[]; mounds: Placement[] } {
+function collectProps(world: WorldGrid): { pines: Placement[] } {
     const pines: Placement[] = [];
-    const mounds: Placement[] = [];
     const salt = world.seed + 991;
 
     for (const cell of world.cells) {
         if (cell.tile !== 'field') continue;
         const roll = hashCell(cell.x, cell.z, salt);
-        if (roll > 0.34) continue;
+        // Only pines. Decorative snow mounds were removed (confused with clearable snow piles).
+        if (roll >= 0.24) continue;
 
         const centre = cellToWorld(world, cell);
-        const placement: Placement = {
+        pines.push({
             x: centre.x + (hashCell(cell.x, cell.z, 3) - 0.5) * 0.48,
             z: centre.z + (hashCell(cell.x, cell.z, 4) - 0.5) * 0.48,
             yaw: hashCell(cell.x, cell.z, 5) * Math.PI * 2,
             scale: 0.8 + hashCell(cell.x, cell.z, 6) * 0.45,
-        };
-
-        if (roll < 0.24) pines.push(placement);
-        else mounds.push(placement);
+        });
     }
 
-    return { pines, mounds };
+    return { pines };
 }
 
 export function renderWorld(world: WorldGrid): Group {
@@ -105,9 +102,8 @@ export function renderWorld(world: WorldGrid): Group {
         group.add(mesh);
     }
 
-    const { pines, mounds } = collectProps(world);
+    const { pines } = collectProps(world);
     addInstances(group, makePropGeometry('pine'), propMaterial, pines);
-    addInstances(group, makePropGeometry('mound'), propMaterial, mounds);
 
     return group;
 }

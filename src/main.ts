@@ -5,7 +5,16 @@ import Stats from 'stats.js';
 import './style.css';
 import { addLights } from './addLights';
 import { addHelpers } from './addHelpers';
-import { playClick, playLampChime, playFireWoosh, playSnowClear, playBrambleClear, unlockAudio, isMuted, setMuted } from './audio/sfx';
+import {
+    playClick,
+    playLampChime,
+    playFireWoosh,
+    playSnowClear,
+    playBrambleClear,
+    unlockAudio,
+    isMuted,
+    setMuted,
+} from './audio/sfx';
 import { startAmbientMusic, syncAmbientMusic } from './audio/music';
 import { isCompactDevice } from './helpers/responsiveness';
 import { config } from './config';
@@ -23,7 +32,14 @@ import { createTutorial } from './hud/tutorial';
 import { Finale } from './finale/finale';
 import { createBabyPortrait, type BabyPortrait } from './finale/babyPortrait';
 import { addFinaleDevGui } from './finale/devGui';
-import { completeTask, getTask, getTasks, getTaskCounts, setTasks, taskEvents } from './tasks/taskStore';
+import {
+    completeTask,
+    getTask,
+    getTasks,
+    getTaskCounts,
+    setTasks,
+    taskEvents,
+} from './tasks/taskStore';
 import { scatterTasks } from './tasks/scatterTasks';
 import { createTaskObjects, type TaskObject } from './tasks/taskMeshes';
 import {
@@ -126,9 +142,23 @@ loadAvatarRig()
 const hud = createHud();
 hud.onNewGame(() => newRandomTown());
 
+let panHintDismissed = false;
+function maybeShowPanHint(): void {
+    if (!compact && !panHintDismissed) hud.showPanHint();
+}
+function dismissPanHint(): void {
+    if (panHintDismissed) return;
+    panHintDismissed = true;
+    hud.hidePanHint();
+}
+maybeShowPanHint();
+
 // ===== 🌟 FINALE (step 05) =====
 const finale = new Finale(scene, camera);
-finale.events.on('finale-started', () => hud.showSkipHint());
+finale.events.on('finale-started', () => {
+    dismissPanHint();
+    hud.showSkipHint();
+});
 finale.events.on('star-brightness', (value) => sky.setStarBrightness(value));
 
 // The ending card shows the swaddled baby. Its tiny renderer is built lazily on
@@ -206,6 +236,9 @@ function handleTaskClick(taskId: string): void {
 
     // Otherwise select and show valid stand tiles (no movement).
     playClick();
+    if (task.kind === 'snow' || task.kind === 'lamp') {
+        hud.flashCounter(task.kind);
+    }
     selectTask(taskId);
 }
 
@@ -223,6 +256,7 @@ function handleTileClick(cell: { x: number; z: number }): void {
     if (!result.started) return;
 
     addMoves(result.steps);
+    hud.flashCounter('moves', result.steps);
     playClick();
     updateHud();
 }
@@ -241,7 +275,9 @@ function projectPoint(worldPos: Vector3): { x: number; y: number; z: number } | 
     const projected = worldPos.clone();
     // project() needs matrixWorldInverse; compute it explicitly for safety.
     (camera.instance as any).matrixWorldInverse.copy(camera.instance.matrixWorld).invert();
-    projected.applyMatrix4((camera.instance as any).matrixWorldInverse).applyMatrix4(camera.instance.projectionMatrix);
+    projected
+        .applyMatrix4((camera.instance as any).matrixWorldInverse)
+        .applyMatrix4(camera.instance.projectionMatrix);
     // Behind camera or wildly off-screen => no usable spotlight.
     if (projected.z < -1 || projected.z > 1) return null;
     const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
@@ -249,11 +285,7 @@ function projectPoint(worldPos: Vector3): { x: number; y: number; z: number } | 
     return { x, y, z: projected.z };
 }
 
-function projectObjectToScreenRect(
-    object: Object3D,
-    padding = 18,
-    minSize = 56,
-): DOMRect | null {
+function projectObjectToScreenRect(object: Object3D, padding = 18, minSize = 56): DOMRect | null {
     // Ensure world matrices are current for bounds measurement.
     object.updateWorldMatrix(true, true);
     const box = new Box3().setFromObject(object);
@@ -302,7 +334,12 @@ function projectObjectToScreenRect(
     maxY = cy + height / 2;
 
     // Reject if completely off-screen.
-    if (maxX < -100 || minX > window.innerWidth + 100 || maxY < -100 || minY > window.innerHeight + 100) {
+    if (
+        maxX < -100 ||
+        minX > window.innerWidth + 100 ||
+        maxY < -100 ||
+        minY > window.innerHeight + 100
+    ) {
         return null;
     }
     return new DOMRect(minX, minY, maxX - minX, maxY - minY);
@@ -340,13 +377,22 @@ function tutorialFocusTarget(index: number): HTMLElement | DOMRect | null {
     // 2: sticks/points -> sticks (brambles)
     // 3: how-to -> the player character
     if (index === 0) {
-        return focusWorldTask('snow') ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(1)');
+        return (
+            focusWorldTask('snow') ??
+            document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(1)')
+        );
     }
     if (index === 1) {
-        return focusWorldTask('lamp') ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(2)');
+        return (
+            focusWorldTask('lamp') ??
+            document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(2)')
+        );
     }
     if (index === 2) {
-        return focusWorldTask('bramble') ?? document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(3)');
+        return (
+            focusWorldTask('bramble') ??
+            document.querySelector<HTMLElement>('#hud .hud-counter:nth-child(3)')
+        );
     }
     // Step 4 (index 3): focus the whole player character (head-to-feet), not just the head.
     return (
@@ -381,7 +427,9 @@ function createHudButton(label: string, className: string, onClick: () => void):
 
 function syncFollowButton(): void {
     followButton.textContent = followPlayer ? copy.followOnLabel : copy.followOffLabel;
-    followButton.title = followPlayer ? 'Camera follows player (click to disable)' : 'Camera free (click to follow player)';
+    followButton.title = followPlayer
+        ? 'Camera follows player (click to disable)'
+        : 'Camera free (click to follow player)';
     followButton.setAttribute('aria-pressed', String(followPlayer));
 }
 
@@ -440,6 +488,7 @@ input.events.on('task-clicked', ({ taskId }) => {
     handleTaskClick(taskId);
 });
 input.events.on('camera-manipulated', () => {
+    dismissPanHint();
     if (followPlayer && finale.state === 'idle') {
         followPlayer = false;
         syncFollowButton();
@@ -478,7 +527,15 @@ taskEvents.on('task-completed', (task) => {
     }
     spawnBurst(scene, position, task.kind);
     if (task.kind === 'bramble') {
+        const before = getScoreSummary().moves;
         refundMoves(2);
+        const refunded = before - getScoreSummary().moves;
+        if (refunded > 0) {
+            hud.flashCounter('moves', -refunded);
+        }
+    }
+    if (task.kind === 'snow' || task.kind === 'lamp') {
+        hud.flashCounter(task.kind, -1);
     }
     if (selectedTaskId === task.id) clearSelection();
     else refreshSelectionHighlight();
@@ -512,6 +569,21 @@ const skipKeys = new Set(['Space', 'Enter', 'Escape']);
 document.addEventListener('keydown', (event) => {
     if (skipKeys.has(event.code)) finale.skip();
 });
+window.addEventListener(
+    'pointerdown',
+    (event) => {
+        if (event.button !== 0) return;
+        if (!(finale.state === 'walking' || finale.state === 'revealing')) return;
+        const target = event.target;
+        if (target instanceof HTMLElement && target.closest('button, a, input, [role="button"]')) {
+            return;
+        }
+        // Consume the tap so it skips the cutscene without also clicking the world.
+        event.stopPropagation();
+        finale.skip();
+    },
+    { capture: true },
+);
 
 // ===== 🏘️ WORLD =====
 let worldRoot: Group | null = null;
@@ -590,8 +662,14 @@ function wireStartOverlay(): void {
         if (tutorial.shouldAutoShow()) tutorial.open(0);
     };
 
-    startBtn?.addEventListener('click', (e) => { e.preventDefault(); begin(false); });
-    startMutedBtn?.addEventListener('click', (e) => { e.preventDefault(); begin(true); });
+    startBtn?.addEventListener('click', (e) => {
+        e.preventDefault();
+        begin(false);
+    });
+    startMutedBtn?.addEventListener('click', (e) => {
+        e.preventDefault();
+        begin(true);
+    });
 }
 
 rebuildWorld(config.seed);
@@ -640,4 +718,3 @@ function tick(timestamp: number) {
 }
 
 tick(0);
-

@@ -5,9 +5,9 @@ import type { Task, TaskKind } from './types';
 
 /** Salt so task scatter differs from world props on the same seed. */
 const SCATTER_SALT = 4242;
-/** Must match renderWorld's prop placement so tasks don't land on trees/mounds. */
+/** Must match renderWorld's pine placement so tasks don't land on trees. */
 const PROP_SALT = 991;
-const PROP_ROLL_MAX = 0.34;
+const PINE_ROLL_MAX = 0.24;
 
 interface Candidate {
     x: number;
@@ -30,8 +30,8 @@ function hasRoadNeighbour(world: WorldGrid, x: number, z: number): boolean {
 }
 
 function hasFieldProp(world: WorldGrid, x: number, z: number): boolean {
-    // renderWorld places a pine/mound on field tiles when this roll passes.
-    return hashCell(x, z, world.seed + PROP_SALT) <= PROP_ROLL_MAX;
+    // renderWorld places a pine on field tiles when this roll passes.
+    return hashCell(x, z, world.seed + PROP_SALT) < PINE_ROLL_MAX;
 }
 
 /** Placement rules: snow near roads (not on trees/buildings), brambles off-road, lamps beside roads. */

@@ -587,16 +587,19 @@ export function buildTaskModel(params: TaskModelParams): TaskModelResult {
         return { group, head };
     }
 
-    const mesh = new Mesh(
-        params.kind === 'snow' ? geometries.snow : geometries.bramble,
-        material,
-    );
+    const mesh = new Mesh(params.kind === 'snow' ? geometries.snow : geometries.bramble, material);
     mesh.castShadow = true;
     group.add(mesh);
     return { group };
 }
 
-export type FigureModelKind = 'player-toy' | 'player-avatar' | 'mary' | 'joseph' | 'donkey' | 'baby';
+export type FigureModelKind =
+    | 'player-toy'
+    | 'player-avatar'
+    | 'mary'
+    | 'joseph'
+    | 'donkey'
+    | 'baby';
 
 /** Avatar loads async; all other figures build synchronously. */
 export type ModelBuildResult = Group | Promise<Group>;

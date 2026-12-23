@@ -88,7 +88,7 @@ function addCobbleStrip(
     const stoneD = (length - 0.08 - (rows - 1) * 0.045) / rows;
 
     for (let row = 0; row < rows; row++) {
-        const stagger = row % 2 === 0 ? 0 : (alongZ ? stoneW * 0.16 : stoneD * 0.16);
+        const stagger = row % 2 === 0 ? 0 : alongZ ? stoneW * 0.16 : stoneD * 0.16;
         for (let col = 0; col < cols; col++) {
             const jx = (hashCell(row, col, salt + 1) - 0.5) * 0.02;
             const jz = (hashCell(row, col, salt + 2) - 0.5) * 0.018;
@@ -261,22 +261,123 @@ function houseTile(
     return merged;
 }
 
+/**
+ * Shed roof prism: rectangular base at y=0, high along the +Z edge, sloping
+ * down to y=0 at the -Z edge. Side view (along X) is `\`.
+ */
+function shedPrism(width: number, depth: number, height: number): BufferGeometry {
+    const w = width / 2;
+    const d = depth / 2;
+    // 5 faces (no back vertical face: the slope meets the base at -Z).
+    const positions = new Float32Array([
+        // front face (+Z, high edge)
+        -w,
+        0,
+        d,
+        w,
+        0,
+        d,
+        w,
+        height,
+        d,
+        -w,
+        0,
+        d,
+        w,
+        height,
+        d,
+        -w,
+        height,
+        d,
+        // top slope (down toward -Z)
+        -w,
+        height,
+        d,
+        w,
+        height,
+        d,
+        w,
+        0,
+        -d,
+        -w,
+        height,
+        d,
+        w,
+        0,
+        -d,
+        -w,
+        0,
+        -d,
+        // bottom
+        -w,
+        0,
+        -d,
+        w,
+        0,
+        -d,
+        w,
+        0,
+        d,
+        -w,
+        0,
+        -d,
+        w,
+        0,
+        d,
+        -w,
+        0,
+        d,
+        // right side (+X triangle)
+        w,
+        0,
+        d,
+        w,
+        0,
+        -d,
+        w,
+        height,
+        d,
+        // left side (-X triangle)
+        -w,
+        0,
+        -d,
+        -w,
+        0,
+        d,
+        -w,
+        height,
+        d,
+    ]);
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(positions, 3));
+    geometry.setAttribute(
+        'uv',
+        new BufferAttribute(new Float32Array((positions.length / 3) * 2), 2),
+    );
+    geometry.computeVertexNormals();
+    return geometry;
+}
+
 function stableTile(roads: EdgeMask, shade: number): BufferGeometry {
     const parts: BufferGeometry[] = [];
     const dir = maskDirs(roads)[0] ?? 2;
 
     // Open timber shelter with a warm manger inside, so it cannot be mistaken for a house.
+    // Only the shelter (walls + roof) is chopped to the back half of the tile so the
+    // manger stays visible; the hay floor and crib remain full-placement.
     const floor = new BoxGeometry(0.9, 0.06, 0.9);
     floor.translate(0, 0.03, 0);
     parts.push(colorize(floor, PALETTE.hay, 0.06, shade + 9));
 
-    const backWall = new BoxGeometry(0.9, 0.44, 0.08);
+    // Back wall sits between the side walls so no faces overlap at the corners.
+    const backWall = new BoxGeometry(0.74, 0.44, 0.08);
     backWall.translate(0, 0.28, -0.41);
     parts.push(colorize(backWall, PALETTE.stableWood, 0.05, shade + 10));
 
+    // Side walls run from the back wall to the front posts, at the back half.
     for (const side of [-1, 1]) {
-        const sideWall = new BoxGeometry(0.08, 0.44, 0.9);
-        sideWall.translate(side * 0.41, 0.28, 0);
+        const sideWall = new BoxGeometry(0.08, 0.44, 0.37);
+        sideWall.translate(side * 0.41, 0.28, -0.265);
         parts.push(colorize(sideWall, PALETTE.stableWoodLight, 0.05, shade + 11));
     }
 
@@ -284,29 +385,48 @@ function stableTile(roads: EdgeMask, shade: number): BufferGeometry {
     opening.translate(0, 0.25, -0.365);
     parts.push(colorize(opening, PALETTE.window, 0.02, shade + 12));
 
+    // Front posts sit at mid-tile under the roof's high edge; they stop at the
+    // lintel instead of sharing its volume.
     for (const side of [-1, 1]) {
-        const post = new BoxGeometry(0.08, 0.52, 0.08);
-        post.translate(side * 0.41, 0.3, 0.41);
+        const post = new BoxGeometry(0.08, 0.44, 0.08);
+        post.translate(side * 0.41, 0.26, -0.04);
         parts.push(colorize(post, PALETTE.stableWood, 0.05, shade + 13));
     }
 
     const lintel = new BoxGeometry(0.9, 0.08, 0.08);
-    lintel.translate(0, 0.52, 0.41);
+    lintel.translate(0, 0.52, -0.04);
     parts.push(colorize(lintel, PALETTE.stableWoodLight, 0.04, shade + 14));
 
     const crib = new BoxGeometry(0.3, 0.1, 0.2);
     crib.translate(0, 0.11, 0.05);
     parts.push(colorize(crib, PALETTE.stableWoodLight, 0.05, shade + 15));
 
-    const roof = gablePrism(0.98, 1.0, 0.3);
-    roof.translate(0, 0.56, 0);
+    // Single-slope roof over the back half: high at the front edge (mid-tile, with a
+    // small eave overhang), sloping down to the back wall. Side view reads as `\`.
+    const roofFront = 0.04;
+    const roofBack = -0.48;
+    const roofDepth = roofFront - roofBack;
+    const roofRise = 0.3;
+    const roofBaseY = 0.56;
+    const roofCenterZ = (roofFront + roofBack) / 2;
+    const roofSlope = Math.atan2(roofRise, roofDepth);
+    const roofLength = Math.hypot(roofDepth, roofRise);
+    const roof = shedPrism(0.98, roofDepth, roofRise);
+    roof.translate(0, roofBaseY, roofCenterZ);
     parts.push(colorize(roof, PALETTE.stableRoof, 0.05, shade + 16));
 
-    const snowCap = new BoxGeometry(1.02, 0.04, 0.12);
-    snowCap.translate(0, 0.875, 0);
-    parts.push(colorize(snowCap, PALETTE.roofSnow, 0.02, shade + 17));
+    // Snow blanket follows the roof pitch instead of sitting as a flat ridge cap.
+    const snowThickness = 0.04;
+    const snow = new BoxGeometry(1.0, snowThickness, roofLength * 0.94);
+    snow.rotateX(-roofSlope);
+    snow.translate(
+        0,
+        roofBaseY + roofRise / 2 + Math.cos(roofSlope) * (snowThickness / 2 + 0.002),
+        roofCenterZ - Math.sin(roofSlope) * (snowThickness / 2 + 0.002),
+    );
+    parts.push(colorize(snow, PALETTE.roofSnow, 0.02, shade + 17));
 
-    // The guiding star sits just above the roof so the manger reads at a glance.
+    // The guiding star sits just above the high front edge of the roof.
     const star = new OctahedronGeometry(0.085, 0);
     star.translate(0, 0.99, 0);
     parts.push(colorize(star, PALETTE.star, 0.03, shade + 18));
