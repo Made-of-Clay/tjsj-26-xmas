@@ -280,7 +280,7 @@ export const config: GameConfig = {
     },
     finale: {
         walkSpeed: 1.4,
-        babyRotationDeg: { x: 7, y: -11, z: -24 },
+        babyRotationDeg: { x: 0, y: 0, z: 0 },
     },
     audio: {
         volume: 0.55,

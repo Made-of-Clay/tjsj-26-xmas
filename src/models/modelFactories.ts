@@ -8,9 +8,11 @@ import {
     MeshLambertMaterial,
     type Material,
 } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { config } from '../config';
 import { colorize, mergeParts } from '../helpers/vertexGeometry';
-import { createDonkeyRig, createSwaddledBaby, JOSEPH, MARY } from '../finale/cast';
+import { createDonkeyRig, JOSEPH, MARY } from '../finale/cast';
 import { loadAvatarRig } from '../villager/avatarFigure';
 import { createToyFigure, type ToyFigureSpec } from '../villager/toyFigure';
 import { buildTileGeometry, makeMoundGeometry, makePineGeometry } from '../world/tileGeometry';
@@ -604,6 +606,17 @@ export type FigureModelKind =
 /** Avatar loads async; all other figures build synchronously. */
 export type ModelBuildResult = Group | Promise<Group>;
 
+const BABY_MODEL_URL = '/models/baby-jesus-0.03.glb';
+
+async function loadBabyModel(): Promise<Group> {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    const gltf = await loader.loadAsync(BABY_MODEL_URL);
+    const model = new Group();
+    model.add(gltf.scene);
+    return model;
+}
+
 function nameVisual(visual: Group, kind: FigureModelKind): Group {
     visual.name = kind;
     return visual;
@@ -622,6 +635,6 @@ export function buildFigureModel(kind: FigureModelKind): ModelBuildResult {
         case 'donkey':
             return nameVisual(createDonkeyRig().visual, kind);
         case 'baby':
-            return nameVisual(createSwaddledBaby(), kind);
+            return loadBabyModel().then((model) => nameVisual(model, kind));
     }
 }

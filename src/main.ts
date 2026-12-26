@@ -30,7 +30,11 @@ import { createHud } from './hud/hud';
 import { copy } from './hud/copy';
 import { createTutorial } from './hud/tutorial';
 import { Finale } from './finale/finale';
-import { createBabyPortrait, type BabyPortrait } from './finale/babyPortrait';
+import {
+    ensureBabyPortraitReady,
+    preloadBabyPortraitModel,
+    type BabyPortrait,
+} from './finale/babyPortrait';
 import { addFinaleDevGui } from './finale/devGui';
 import {
     completeTask,
@@ -539,30 +543,42 @@ taskEvents.on('task-completed', (task) => {
     }
     if (selectedTaskId === task.id) clearSelection();
     else refreshSelectionHighlight();
+
+    // Preload the finale baby model when one task remains so the card doesn't
+    // flash the procedural placeholder first.
+    const remaining = getTaskCounts();
+    if (remaining.total - remaining.done <= 2) {
+        preloadBabyPortraitModel();
+    }
+
     updateHud();
 });
 
 finale.events.on('finale-complete', () => {
-    if (!scoreRecorded) {
-        scoreRecorded = true;
-        recordCompletion();
-    }
-    const summary = getScoreSummary();
-    if (!babyPortrait) {
-        try {
-            babyPortrait = createBabyPortrait();
-        } catch (error) {
-            console.warn('baby portrait failed to render; showing the verse alone', error);
+    void (async () => {
+        if (!scoreRecorded) {
+            scoreRecorded = true;
+            recordCompletion();
         }
-    }
-    showBabyPortrait = babyPortrait !== null;
-    hud.showFinale(summary, babyPortrait?.canvas);
+        const summary = getScoreSummary();
+        if (!babyPortrait) {
+            try {
+                babyPortrait = await ensureBabyPortraitReady();
+            } catch (error) {
+                console.warn('baby portrait failed to render; showing the verse alone', error);
+            }
+        }
+        showBabyPortrait = babyPortrait !== null;
+        hud.showFinale(summary, babyPortrait?.canvas);
+    })();
 });
 
 taskEvents.on('all-tasks-complete', () => {
     // Let finale own camera drift.
     followPlayer = false;
     syncFollowButton();
+    // Ensure the portrait model is warming even if the "1 left" trigger was missed.
+    preloadBabyPortraitModel();
     finale.start();
 });
 const skipKeys = new Set(['Space', 'Enter', 'Escape']);
@@ -620,6 +636,10 @@ function rebuildWorld(seed: number) {
     scoreRecorded = false;
     updateHud();
 
+    // Start loading the finale portrait model now (it's large) so the ending
+    // card can appear without a pop-in.
+    preloadBabyPortraitModel();
+
     villager.spawn(world.gate, world.gateDir);
     camera.setFocus(new Vector3(0, 0, 0));
     followPlayer = true;
@@ -651,7 +671,11 @@ function wireStartOverlay(): void {
     if (startBtn) startBtn.textContent = copy.startButton;
     if (startMutedBtn) startMutedBtn.textContent = copy.startMutedButton;
 
+    // Start fetching the large finale model during the start overlay.
+    preloadBabyPortraitModel();
+
     const begin = (muted: boolean) => {
+        preloadBabyPortraitModel();
         setMuted(muted);
         syncMuteButton();
         unlockAudio();

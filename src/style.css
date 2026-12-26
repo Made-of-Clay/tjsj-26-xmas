@@ -173,6 +173,7 @@ h1 {
     max-width: min(92vw, 620px);
     padding: 18px 30px 24px;
     border-radius: 16px;
+    overflow: visible;
     background: linear-gradient(180deg, rgb(15 19 30 / 78%), rgb(7 9 16 / 68%));
     box-shadow:
         0 0 0 1px rgb(255 216 168 / 10%),
@@ -191,6 +192,8 @@ h1 {
     flex-direction: column;
     align-items: center;
     gap: 12px;
+    padding-top: 28px;
+    overflow: visible;
 }
 
 .hud-finale-minimize {
@@ -218,16 +221,26 @@ h1 {
 }
 
 .hud-finale-portrait {
+    position: relative;
     width: 240px;
     max-width: 68vw;
     aspect-ratio: 6 / 5;
     border-radius: 14px;
+    overflow: visible;
+}
+
+.hud-finale-portrait::before {
+    content: "";
+    position: absolute;
+    inset: -22% -14% -10%;
+    border-radius: 50%;
     background: radial-gradient(
-        circle at 50% 42%,
-        rgb(255 196 120 / 30%) 0%,
-        rgb(255 164 84 / 12%) 46%,
+        circle at 50% 58%,
+        rgb(255 196 120 / 34%) 0%,
+        rgb(255 164 84 / 16%) 40%,
         transparent 72%
     );
+    pointer-events: none;
 }
 
 .hud-finale-portrait:empty {
@@ -236,6 +249,7 @@ h1 {
 
 /* The portrait canvas is transparent; override the page-wide canvas gradient. */
 .hud-finale-portrait canvas {
+    position: relative;
     display: block;
     width: 100%;
     height: 100%;
