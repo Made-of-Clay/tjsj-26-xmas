@@ -52,21 +52,8 @@ function cobbleStone(
     shade: number,
     salt: number,
 ): BufferGeometry {
-    // Slightly irregular top via a tapered box; keeps it low-poly but reads as stone.
+    // Squat rectangular cobble; sits on the snow slab and stays low.
     const stone = new BoxGeometry(w, h, d);
-    // Taper the top a bit for a worn cobble look.
-    const pos = stone.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) {
-        const y = pos.getY(i);
-        if (y > 0) {
-            const j = 1 - (hashCell(i, salt, 31) - 0.5) * 0.18;
-            pos.setX(i, pos.getX(i) * j);
-            pos.setZ(i, pos.getZ(i) * j);
-        }
-    }
-    pos.needsUpdate = true;
-    stone.computeVertexNormals();
-    // Sit directly on the snow slab; keep tops low so they don't clip the avatar.
     stone.translate(x, 0.002 + h / 2, z);
     const tint = PALETTE.cobble[shade % PALETTE.cobble.length];
     return colorize(stone, tint, 0.12, salt);
