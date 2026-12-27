@@ -549,6 +549,7 @@ taskEvents.on('task-completed', (task) => {
     const remaining = getTaskCounts();
     if (remaining.total - remaining.done <= 2) {
         preloadBabyPortraitModel();
+        finale.preloadBabyModel();
     }
 
     updateHud();
@@ -579,6 +580,7 @@ taskEvents.on('all-tasks-complete', () => {
     syncFollowButton();
     // Ensure the portrait model is warming even if the "1 left" trigger was missed.
     preloadBabyPortraitModel();
+    finale.preloadBabyModel();
     finale.start();
 });
 const skipKeys = new Set(['Space', 'Enter', 'Escape']);
@@ -639,6 +641,7 @@ function rebuildWorld(seed: number) {
     // Start loading the finale portrait model now (it's large) so the ending
     // card can appear without a pop-in.
     preloadBabyPortraitModel();
+    finale.preloadBabyModel();
 
     villager.spawn(world.gate, world.gateDir);
     camera.setFocus(new Vector3(0, 0, 0));

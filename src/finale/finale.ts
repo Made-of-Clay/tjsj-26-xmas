@@ -1,4 +1,5 @@
 import {
+    Box3,
     Group,
     MathUtils,
     Mesh,
@@ -6,6 +7,7 @@ import {
     OctahedronGeometry,
     PointLight,
     Vector3,
+    type Object3D,
     type Scene,
 } from 'three';
 import { config } from '../config';
@@ -16,9 +18,11 @@ import { Villager } from '../villager/Villager';
 import { getVillager, hasVillager } from '../villager/villagerStore';
 import { getWorld } from '../world/worldStore';
 import { cellAt, cellToWorld, neighboursOf } from '../world/grid';
+import { maskDirs } from '../world/types';
 import type { Vec2, WorldGrid } from '../world/types';
 import { createDonkeyRig, MARY, JOSEPH, SIDE_OFFSETS } from './cast';
 import { AVATAR_SCALE, loadAvatarRig } from '../villager/avatarFigure';
+import { getBabyModelClone } from './babyPortrait';
 
 export interface FinaleEvents {
     /** Cutscene begins (skip hint may appear). */
@@ -46,6 +50,15 @@ const FINAL_OFFSETS = [SIDE_OFFSETS.joseph, SIDE_OFFSETS.mary, SIDE_OFFSETS.donk
 
 const STAR = { color: '#ffe0a0', intensity: 1.8 };
 const GLOW = { color: '#ffb45e', peak: 3.2, settle: 1.6 };
+
+/** Crib sits at this local stable-space offset (before yawForDir rotation). */
+const MANGER_LOCAL = new Vector3(0, 0.16, 0.05);
+/** Baby model's visual size once placed in the manger. */
+const MANGER_BABY_SIZE = 0.28;
+
+function yawForDir(dir: number): number {
+    return (((2 - dir) % 4) * Math.PI) / 2;
+}
 
 interface Walker {
     villager: Villager;
@@ -78,6 +91,9 @@ export class Finale {
     #star: Mesh;
     #starMaterial: MeshLambertMaterial;
     #glow: PointLight;
+    #baby: Object3D | null = null;
+    #babyLoaded = false;
+    #babyShown = false;
     #preFocus = new Vector3();
     #preZoom = 1;
     #normalSpeed = config.movement.speed;
@@ -127,6 +143,28 @@ export class Finale {
         scene.add(this.#group);
     }
 
+    /** Preload the baby model so it can appear in the manger on arrival. */
+    preloadBabyModel(): void {
+        if (this.#babyLoaded) return;
+        this.#babyLoaded = true;
+        void getBabyModelClone()
+            .then((model) => {
+                this.#baby = model;
+                this.#baby.visible = this.#babyShown;
+                this.#baby.name = 'manger-baby';
+                // If we already reached revealing/done, place it now.
+                if (this.#state === 'revealing' || this.#state === 'done') {
+                    this.#placeBabyInManger(getWorld());
+                    this.#group.add(this.#baby);
+                    this.#baby.visible = true;
+                    this.#babyShown = true;
+                }
+            })
+            .catch((error) => {
+                console.warn('baby model failed to load for manger', error);
+            });
+    }
+
     get state(): FinaleState {
         return this.#state;
     }
@@ -174,6 +212,10 @@ export class Finale {
 
         this.#stepPlayerAside();
 
+        this.#babyShown = false;
+        if (this.#baby) this.#baby.visible = false;
+        this.preloadBabyModel();
+
         this.#elapsed = 0;
         this.#revealAge = 0;
         this.#state = 'walking';
@@ -191,6 +233,7 @@ export class Finale {
             walker.villager.faceToward(world.stable, true);
             walker.villager.rig.visual.position.x = walker.finalOffset;
         }
+        this.#showBabyInManger();
         this.#finish();
     }
 
@@ -202,6 +245,8 @@ export class Finale {
         this.#starMaterial.opacity = 0;
         this.#glow.intensity = 0;
         this.events.emit('star-brightness', 0);
+        if (this.#baby) this.#baby.visible = false;
+        this.#babyShown = false;
         if (this.#state !== 'idle') {
             this.#camera.setFocus(this.#preFocus);
             this.#camera.setZoom(this.#preZoom);
@@ -250,6 +295,7 @@ export class Finale {
             if (walker.villager.object.name === 'joseph' && this.#state === 'walking') {
                 this.#state = 'revealing';
                 this.#revealAge = 0;
+                this.#showBabyInManger();
             }
             return;
         }
@@ -319,6 +365,58 @@ export class Finale {
         const centre = cellToWorld(world, world.stable);
         this.#star.position.set(centre.x, 0.99, centre.z);
         this.#glow.position.set(centre.x, 0.6, centre.z);
+    }
+
+    #placeBabyInManger(world: WorldGrid): void {
+        if (!this.#baby) return;
+        const centre = cellToWorld(world, world.stable);
+        const stableCell = cellAt(world, world.stable.x, world.stable.z);
+        const dir = maskDirs(stableCell.roads)[0] ?? 2;
+        const yaw = yawForDir(dir);
+
+        // Reset transform before measuring.
+        this.#baby.position.set(0, 0, 0);
+        this.#baby.rotation.set(0, 0, 0);
+        this.#baby.scale.setScalar(1);
+        this.#baby.updateMatrixWorld(true);
+
+        const box = new Box3().setFromObject(this.#baby);
+        const size = box.getSize(new Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+        const scale = MANGER_BABY_SIZE / maxDim;
+        this.#baby.scale.setScalar(scale);
+
+        // Face the stable's opening direction, then lay gently in the crib.
+        this.#baby.rotation.set(-Math.PI * 0.08, yaw, 0);
+        this.#baby.updateMatrixWorld(true);
+
+        const scaledBox = new Box3().setFromObject(this.#baby);
+        const scaledCentre = scaledBox.getCenter(new Vector3());
+
+        // Place the model sitting in the crib, centered over it.
+        const localTarget = MANGER_LOCAL.clone();
+        localTarget.applyAxisAngle(new Vector3(0, 1, 0), yaw);
+        const worldTarget = new Vector3(centre.x, 0, centre.z).add(localTarget);
+
+        this.#baby.position.copy(worldTarget.sub(scaledCentre));
+        this.#baby.updateMatrixWorld(true);
+        const placedBox = new Box3().setFromObject(this.#baby);
+        const lift = worldTarget.y - placedBox.min.y;
+        this.#baby.position.y += lift;
+    }
+
+    #showBabyInManger(): void {
+        if (this.#babyShown) return;
+        if (!this.#baby) {
+            // Not loaded yet; will be placed when load resolves.
+            this.#babyShown = true;
+            this.preloadBabyModel();
+            return;
+        }
+        this.#placeBabyInManger(getWorld());
+        if (!this.#baby.parent) this.#group.add(this.#baby);
+        this.#baby.visible = true;
+        this.#babyShown = true;
     }
 
     #driftCamera(dt: number): void {

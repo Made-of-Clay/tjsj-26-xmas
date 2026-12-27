@@ -67,6 +67,11 @@ export function preloadBabyPortraitModel(): void {
     void ensureBabyPortraitReady();
 }
 
+export async function getBabyModelClone(): Promise<Object3D> {
+    const model = await loadBabyModel();
+    return model.clone(true);
+}
+
 async function loadBabyModel(): Promise<Object3D> {
     if (preloadedModel) return preloadedModel;
     if (!preloadPromise) {
