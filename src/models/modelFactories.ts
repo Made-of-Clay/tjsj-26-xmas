@@ -608,7 +608,7 @@ export type FigureModelKind =
 /** Avatar loads async; all other figures build synchronously. */
 export type ModelBuildResult = Group | Promise<Group>;
 
-const BABY_MODEL_URL = '/models/baby-jesus-0.03.glb';
+const BABY_MODEL_URL = '/models/baby-jesus.glb';
 
 async function loadBabyModel(): Promise<Group> {
     const loader = new GLTFLoader();
