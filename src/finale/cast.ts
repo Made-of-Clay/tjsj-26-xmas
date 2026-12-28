@@ -50,8 +50,8 @@ const DONKEY = {
     hooves: '#3a3b42',
 };
 
-/** Lateral figure-local offsets so the trio reads as walking side by side. */
-export const SIDE_OFFSETS = { joseph: 0, mary: -0.26, donkey: 0.3 } as const;
+/** Lateral figure-local offsets so the pair reads as walking side by side. */
+export const SIDE_OFFSETS = { joseph: 0, maryDonkey: 0.3 } as const;
 
 export interface CastModel {
     url: string;
@@ -62,6 +62,14 @@ export interface CastModel {
     /** Adds a point light at the GLB's `LanternGlow` node when present. */
     lantern?: LanternLight;
 }
+
+/**
+ * Modelled Mary riding the donkey — replaces the procedural Mary and donkey
+ * walkers in the finale. Legs named `FrontLeg_*`/`BackLeg_*` become the swing
+ * pivots; everything else (Mary, donkey body, heads) stays rigid. `fitHeight`
+ * sizes the measured GLB to sit a head above Joseph (he stands 0.46 tall).
+ */
+export const MARY_DONKEY: CastModel = { url: '/models/mary-donkey.glb', fitHeight: 0.5 };
 
 /**
  * Modelled Joseph — replaces the procedural Joseph placeholder in the finale.

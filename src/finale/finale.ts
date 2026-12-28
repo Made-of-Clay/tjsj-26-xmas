@@ -20,8 +20,8 @@ import { getWorld } from '../world/worldStore';
 import { cellAt, cellToWorld, neighboursOf } from '../world/grid';
 import { maskDirs } from '../world/types';
 import type { Vec2, WorldGrid } from '../world/types';
-import { createDonkeyRig, MARY, JOSEPH, JOSEPH_MODEL, SIDE_OFFSETS } from './cast';
-import { AVATAR_SCALE, loadAvatarRig } from '../villager/avatarFigure';
+import { MARY, JOSEPH, JOSEPH_MODEL, MARY_DONKEY, SIDE_OFFSETS, type CastModel } from './cast';
+import { loadAvatarRig } from '../villager/avatarFigure';
 import { getBabyModelClone } from './babyPortrait';
 
 export interface FinaleEvents {
@@ -36,17 +36,17 @@ export interface FinaleEvents {
 type FinaleState = 'idle' | 'walking' | 'revealing' | 'done';
 
 /** How long each follower waits before stepping off from the gate. */
-const STAGGER_SECONDS = [0, 1.2, 2.4] as const;
+const STAGGER_SECONDS = [0, 1.2] as const;
 const REVEAL_SECONDS = 5;
 /** Focus/zoom drift rate (1/s) — exponential, so the ending eases in. */
 const DRIFT_RATE = 0.12;
 /** Faster follow while the family is walking, so they stay in frame. */
 const FAMILY_FOLLOW_RATE = 1.2;
 const ZOOM_STEP = 0.32;
-/** Ease Mary/donkey into their side-by-side spots once they reach the last tile. */
+/** Ease the donkey pair into its side-by-side spot once they reach the last tile. */
 const SIDE_OFFSET_RATE = 3.5;
 /** Lateral targets in cast order; applied on arrival, never during the walk. */
-const FINAL_OFFSETS = [SIDE_OFFSETS.joseph, SIDE_OFFSETS.mary, SIDE_OFFSETS.donkey] as const;
+const FINAL_OFFSETS = [SIDE_OFFSETS.joseph, SIDE_OFFSETS.maryDonkey] as const;
 
 const STAR = { color: '#ffe0a0', intensity: 1.8 };
 const GLOW = { color: '#ffb45e', peak: 3.2, settle: 1.6 };
@@ -72,8 +72,9 @@ interface Walker {
 }
 
 /**
- * Step 05 cutscene: after `all-tasks-complete`, Mary, Joseph and the donkey
- * walk the cleared road from the gate to the manger so the child can be born.
+ * Step 05 cutscene: after `all-tasks-complete`, Joseph walks beside Mary on
+ * the donkey down the cleared road from the gate to the manger so the child
+ * can be born.
  * Their arrival pulses warm light, brightens the star and drifts the camera in;
  * the finale card (with the swaddled baby) is the HUD's job. Skippable with
  * Space/Enter/Escape; re-runs on refresh (no persistence).
@@ -98,6 +99,7 @@ export class Finale {
     #preZoom = 1;
     #normalSpeed = config.movement.speed;
     #joseph: Villager;
+    #mary: Villager;
     #castKicked = false;
 
     constructor(scene: Scene, camera: ProjectCamera) {
@@ -106,14 +108,15 @@ export class Finale {
         this.#group.name = 'finale-cast';
         this.#group.visible = false;
 
+        // Procedural placeholders until the GLBs land (also the fallback if a
+        // load fails); the swaps happen in preloadCast.
         const joseph = new Villager(JOSEPH);
         this.#joseph = joseph;
         joseph.object.name = 'joseph';
         const mary = new Villager(MARY);
-        mary.object.name = 'mary';
-        const donkey = new Villager(JOSEPH, createDonkeyRig());
-        donkey.object.name = 'donkey';
-        this.#walkers = [joseph, mary, donkey].map((villager, index) => ({
+        this.#mary = mary;
+        mary.object.name = 'mary-donkey';
+        this.#walkers = [joseph, mary].map((villager, index) => ({
             villager,
             nextCell: 0,
             startDelay: STAGGER_SECONDS[index] ?? 0,
@@ -122,14 +125,6 @@ export class Finale {
             finished: false,
             unsubscribe: () => {},
         }));
-
-        // Swap Mary's procedural figure for the modelled GLB once it loads. The mesh is
-        // authored 1 m tall (like player_avatar), so scale by 0.46 x the spec's 0.75.
-        loadAvatarRig('/models/mary.glb', AVATAR_SCALE * (MARY.scale ?? 1))
-            .then((rig) => mary.setRig(rig))
-            .catch((error) =>
-                console.warn('mary glb failed to load, keeping the placeholder', error),
-            );
 
         // Arrival props (hidden until the walkers get there): star overlay, warm glow.
         this.#starMaterial = new MeshLambertMaterial({
@@ -142,28 +137,32 @@ export class Finale {
         this.#star = new Mesh(new OctahedronGeometry(0.095, 0), this.#starMaterial);
         this.#glow = new PointLight(GLOW.color, 0, 7, 2);
 
-        this.#group.add(joseph.object, mary.object, donkey.object, this.#star, this.#glow);
+        this.#group.add(joseph.object, mary.object, this.#star, this.#glow);
         scene.add(this.#group);
     }
 
     /**
-     * Fetch + build the modelled Joseph. Named limbs (elbows and ankles) become
-     * the swing pivots; the model is measured and scaled to its fitHeight.
-     * Large file, so main.ts calls this early (start overlay / last tasks),
-     * never at boot.
+     * Fetch + build the modelled finale cast (Mary-on-donkey and Joseph). Named
+     * limb pairs become the swing pivots; each model is measured and scaled to
+     * its fitHeight. Large files, so main.ts calls this early (start overlay /
+     * last tasks), never at boot.
      */
     preloadCast(): void {
         if (this.#castKicked) return;
         this.#castKicked = true;
-        void loadAvatarRig(JOSEPH_MODEL.url, {
-            fitHeight: JOSEPH_MODEL.fitHeight,
-            armSwingScale: JOSEPH_MODEL.armSwingScale,
-            lantern: JOSEPH_MODEL.lantern,
-        })
-            .then((rig) => this.#joseph.setRig(rig))
-            .catch((error) => {
-                console.warn('joseph glb failed to load, keeping the placeholder', error);
-            });
+        function load(label: string, model: CastModel, villager: Villager): void {
+            void loadAvatarRig(model.url, {
+                fitHeight: model.fitHeight,
+                armSwingScale: model.armSwingScale,
+                lantern: model.lantern,
+            })
+                .then((rig) => villager.setRig(rig))
+                .catch((error) => {
+                    console.warn(`${label} glb failed to load, keeping the placeholder`, error);
+                });
+        }
+        load('mary-donkey', MARY_DONKEY, this.#mary);
+        load('joseph', JOSEPH_MODEL, this.#joseph);
     }
 
     /** Preload the baby model so it can appear in the manger on arrival. */
