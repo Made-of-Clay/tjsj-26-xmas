@@ -1,6 +1,6 @@
-# Three.js Vite Template with TypeScript
+# Three.js Journey Challenge 26: Christmas 2026
 
-Three.js + Vite + TypeScript starter
+I continue my experimentation with variable degrees of hands-on agentic coding and modeling.
 
 ---
 
