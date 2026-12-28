@@ -10,6 +10,7 @@ import {
     type BufferGeometry,
 } from 'three';
 import { colorize, mergeParts } from '../helpers/vertexGeometry';
+import type { LanternLight } from '../villager/avatarFigure';
 import type { ToyFigureRig, ToyFigureSpec } from '../villager/toyFigure';
 
 /**
@@ -51,6 +52,36 @@ const DONKEY = {
 
 /** Lateral figure-local offsets so the trio reads as walking side by side. */
 export const SIDE_OFFSETS = { joseph: 0, mary: -0.26, donkey: 0.3 } as const;
+
+export interface CastModel {
+    url: string;
+    /** Measured model height in world units. */
+    fitHeight: number;
+    /** Multiplier on the shared arm swing (default 1 = full swing). */
+    armSwingScale?: number;
+    /** Adds a point light at the GLB's `LanternGlow` node when present. */
+    lantern?: LanternLight;
+}
+
+/**
+ * Modelled Joseph — replaces the procedural Joseph placeholder in the finale.
+ * Named parts: elbows (`Arm_L/R`) hinge the forearms with staff/lantern and
+ * the sandals/ankles (`Leg_L/R`) swing below a rigid robe. `fitHeight` matches
+ * the player's 0.46 world height; `armSwingScale` halves the shared arm swing
+ * (1 = full shared swing, 0 = arms still). The lantern light sits at the GLB's
+ * `LanternGlow` node (bottom of the lantern, child of `Arm_R`).
+ */
+export const JOSEPH_MODEL: CastModel = {
+    url: '/models/joseph.glb',
+    fitHeight: 0.46,
+    armSwingScale: 0.5,
+    lantern: {
+        color: '#ffb86a',
+        intensity: 0.02,
+        distance: 0.5,
+        decay: 2,
+    },
+};
 
 const castMaterial = new MeshLambertMaterial({ vertexColors: true });
 

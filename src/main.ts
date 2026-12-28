@@ -550,6 +550,7 @@ taskEvents.on('task-completed', (task) => {
     if (remaining.total - remaining.done <= 2) {
         preloadBabyPortraitModel();
         finale.preloadBabyModel();
+        finale.preloadCast();
     }
 
     updateHud();
@@ -638,10 +639,11 @@ function rebuildWorld(seed: number) {
     scoreRecorded = false;
     updateHud();
 
-    // Start loading the finale portrait model now (it's large) so the ending
-    // card can appear without a pop-in.
+    // Start loading the finale models now (they're large) so the ending can
+    // appear without pop-ins.
     preloadBabyPortraitModel();
     finale.preloadBabyModel();
+    finale.preloadCast();
 
     villager.spawn(world.gate, world.gateDir);
     camera.setFocus(new Vector3(0, 0, 0));
@@ -674,11 +676,13 @@ function wireStartOverlay(): void {
     if (startBtn) startBtn.textContent = copy.startButton;
     if (startMutedBtn) startMutedBtn.textContent = copy.startMutedButton;
 
-    // Start fetching the large finale model during the start overlay.
+    // Start fetching the large finale models during the start overlay.
     preloadBabyPortraitModel();
+    finale.preloadCast();
 
     const begin = (muted: boolean) => {
         preloadBabyPortraitModel();
+        finale.preloadCast();
         setMuted(muted);
         syncMuteButton();
         unlockAudio();

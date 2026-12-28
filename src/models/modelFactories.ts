@@ -12,7 +12,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { config } from '../config';
 import { colorize, mergeParts } from '../helpers/vertexGeometry';
-import { createDonkeyRig, JOSEPH, MARY } from '../finale/cast';
+import { createDonkeyRig, JOSEPH, JOSEPH_MODEL, MARY } from '../finale/cast';
 import { loadAvatarRig } from '../villager/avatarFigure';
 import { createToyFigure, type ToyFigureSpec } from '../villager/toyFigure';
 import { buildTileGeometry, makeMoundGeometry, makePineGeometry } from '../world/tileGeometry';
@@ -601,6 +601,7 @@ export type FigureModelKind =
     | 'mary'
     | 'joseph'
     | 'donkey'
+    | 'joseph-glb'
     | 'baby';
 
 /** Avatar loads async; all other figures build synchronously. */
@@ -634,6 +635,12 @@ export function buildFigureModel(kind: FigureModelKind): ModelBuildResult {
             return nameVisual(createToyFigure(JOSEPH).visual, kind);
         case 'donkey':
             return nameVisual(createDonkeyRig().visual, kind);
+        case 'joseph-glb':
+            return loadAvatarRig(JOSEPH_MODEL.url, {
+                fitHeight: JOSEPH_MODEL.fitHeight,
+                armSwingScale: JOSEPH_MODEL.armSwingScale,
+                lantern: JOSEPH_MODEL.lantern,
+            }).then((rig) => nameVisual(rig.visual, kind));
         case 'baby':
             return loadBabyModel().then((model) => nameVisual(model, kind));
     }

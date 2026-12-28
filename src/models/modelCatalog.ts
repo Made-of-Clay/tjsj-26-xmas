@@ -92,5 +92,6 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     { name: 'Mary', build: () => buildFigureModel('mary') },
     { name: 'Joseph', build: () => buildFigureModel('joseph') },
     { name: 'Donkey', build: () => buildFigureModel('donkey') },
+    { name: 'Joseph (GLB)', build: () => buildFigureModel('joseph-glb') },
     { name: 'Baby Jesus', build: () => buildFigureModel('baby') },
 ];

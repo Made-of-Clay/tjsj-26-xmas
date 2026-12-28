@@ -20,7 +20,7 @@ import { getWorld } from '../world/worldStore';
 import { cellAt, cellToWorld, neighboursOf } from '../world/grid';
 import { maskDirs } from '../world/types';
 import type { Vec2, WorldGrid } from '../world/types';
-import { createDonkeyRig, MARY, JOSEPH, SIDE_OFFSETS } from './cast';
+import { createDonkeyRig, MARY, JOSEPH, JOSEPH_MODEL, SIDE_OFFSETS } from './cast';
 import { AVATAR_SCALE, loadAvatarRig } from '../villager/avatarFigure';
 import { getBabyModelClone } from './babyPortrait';
 
@@ -97,6 +97,8 @@ export class Finale {
     #preFocus = new Vector3();
     #preZoom = 1;
     #normalSpeed = config.movement.speed;
+    #joseph: Villager;
+    #castKicked = false;
 
     constructor(scene: Scene, camera: ProjectCamera) {
         this.#camera = camera;
@@ -105,6 +107,7 @@ export class Finale {
         this.#group.visible = false;
 
         const joseph = new Villager(JOSEPH);
+        this.#joseph = joseph;
         joseph.object.name = 'joseph';
         const mary = new Villager(MARY);
         mary.object.name = 'mary';
@@ -141,6 +144,26 @@ export class Finale {
 
         this.#group.add(joseph.object, mary.object, donkey.object, this.#star, this.#glow);
         scene.add(this.#group);
+    }
+
+    /**
+     * Fetch + build the modelled Joseph. Named limbs (elbows and ankles) become
+     * the swing pivots; the model is measured and scaled to its fitHeight.
+     * Large file, so main.ts calls this early (start overlay / last tasks),
+     * never at boot.
+     */
+    preloadCast(): void {
+        if (this.#castKicked) return;
+        this.#castKicked = true;
+        void loadAvatarRig(JOSEPH_MODEL.url, {
+            fitHeight: JOSEPH_MODEL.fitHeight,
+            armSwingScale: JOSEPH_MODEL.armSwingScale,
+            lantern: JOSEPH_MODEL.lantern,
+        })
+            .then((rig) => this.#joseph.setRig(rig))
+            .catch((error) => {
+                console.warn('joseph glb failed to load, keeping the placeholder', error);
+            });
     }
 
     /** Preload the baby model so it can appear in the manger on arrival. */
@@ -215,6 +238,7 @@ export class Finale {
         this.#babyShown = false;
         if (this.#baby) this.#baby.visible = false;
         this.preloadBabyModel();
+        this.preloadCast();
 
         this.#elapsed = 0;
         this.#revealAge = 0;

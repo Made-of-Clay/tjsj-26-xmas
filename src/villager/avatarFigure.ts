@@ -6,6 +6,8 @@ import {
     Mesh,
     MeshLambertMaterial,
     MeshStandardMaterial,
+    PointLight,
+    Vector3,
     type Material,
     type Object3D,
 } from 'three';
@@ -17,8 +19,16 @@ import type { ToyFigureRig } from './toyFigure';
 /** Modelled avatar is authored 1 m tall; toy figures sit around 0.46. */
 export const AVATAR_SCALE = 0.46;
 
-/** Leg nodes may ship as `Leg_*` (Blender export) or `Foot_*` (older exports). */
-const LEG_NAMES = { left: ['Leg_L', 'Foot_L'], right: ['Leg_R', 'Foot_R'] } as const;
+/**
+ * Limb node names. Humans ship `Arm_*` plus `Leg_*`/`Foot_*`; the donkey GLB
+ * ships quadruped legs, where the front pair takes the rig's arm slots and the
+ * back pair the leg slots (same layout as the procedural donkey figure).
+ */
+const ARM_NAMES = { left: ['Arm_L', 'FrontLeg_L'], right: ['Arm_R', 'FrontLeg_R'] } as const;
+const LEG_NAMES = {
+    left: ['Leg_L', 'BackLeg_L', 'Foot_L'],
+    right: ['Leg_R', 'BackLeg_R', 'Foot_R'],
+} as const;
 
 function pickLimb(meshes: Map<string, Mesh>, names: readonly string[]): Mesh | undefined {
     for (const name of names) {
@@ -57,8 +67,9 @@ function collectMeshes(root: Object3D): Map<string, Mesh> {
 }
 
 /**
- * Bakes the node transform the exporter bakes into the GLB into the geometry,
- * so every part ends up in one model space (feet at y=0, faces +Z).
+ * Bakes the node transform into the geometry so every part ends up in one
+ * model space (faces +Z). Grounding to y=0 happens once per ensemble in
+ * `loadAvatarRig`, after all meshes are baked.
  */
 function bakedGeometry(mesh: Mesh): BufferGeometry {
     const geometry = mesh.geometry.clone();
@@ -97,17 +108,37 @@ function materialForMesh(mesh: Mesh): Material | Material[] {
 }
 
 /**
- * Pivot at the limb's inner-top corner (shoulder / ankle) so the shared walk
- * animation rotates it the same way it rotates the procedural figures. The
- * inner edge is whichever x is closer to the body centre — exports may mirror
- * the model, so "left" is not always negative x.
+ * Pivot for a named limb. Honours the node's authored origin (in the grounded
+ * model space) when it sits on the limb itself — Joseph's arms hinge at the
+ * elbow this way, carrying staff/lantern. Exports that keep every origin at
+ * the model centre fall back to the limb's inner-top corner (shoulder / ankle)
+ * so the shared walk animation rotates it like the procedural figures; the
+ * inner edge is whichever x is closer to the body centre because exports may
+ * mirror the model ("left" is not always negative x).
  */
-function limbPivot(src: Mesh): Group {
-    const geometry = bakedGeometry(src);
+function limbPivot(src: Mesh, baked: Map<Mesh, BufferGeometry>, groundShift: number): Group {
+    const geometry = baked.get(src)!;
     const box = geometry.boundingBox!;
-    const x = Math.abs(box.min.x) < Math.abs(box.max.x) ? box.min.x : box.max.x;
-    const y = box.max.y;
-    const z = (box.min.z + box.max.z) / 2;
+
+    const origin = new Vector3().setFromMatrixPosition(src.matrixWorld);
+    origin.y -= groundShift;
+    const size = box.getSize(new Vector3());
+    const pad = Math.max(size.x, size.y, size.z) * 0.05;
+    const authored =
+        origin.x >= box.min.x - pad &&
+        origin.x <= box.max.x + pad &&
+        origin.y >= box.min.y - pad &&
+        origin.y <= box.max.y + pad &&
+        origin.z >= box.min.z - pad &&
+        origin.z <= box.max.z + pad;
+
+    const x = authored
+        ? origin.x
+        : Math.abs(box.min.x) < Math.abs(box.max.x)
+          ? box.min.x
+          : box.max.x;
+    const y = authored ? origin.y : box.max.y;
+    const z = authored ? origin.z : (box.min.z + box.max.z) / 2;
 
     const mesh = new Mesh(geometry, materialForMesh(src));
     mesh.position.set(-x, -y, -z);
@@ -198,7 +229,11 @@ function addPartMesh(
  * Builds an animated rig from a single-mesh humanoid by cutting it into body,
  * arms and legs around heuristic pivots; preserves textured and vertex materials.
  */
-function splitMeshRig(meshes: Mesh[], scale: number): ToyFigureRig {
+function splitMeshRig(
+    meshes: Mesh[],
+    scale: number,
+    baked: Map<Mesh, BufferGeometry>,
+): ToyFigureRig {
     const body = new Group();
     const arms = { left: new Group(), right: new Group() };
     const legs = { left: new Group(), right: new Group() };
@@ -208,10 +243,8 @@ function splitMeshRig(meshes: Mesh[], scale: number): ToyFigureRig {
     visual.add(body, arms.left, arms.right, legs.left, legs.right);
 
     for (const src of meshes) {
-        const geometry = bakedGeometry(src);
-        // Some GLBs are centered on the origin; stand the figure on y = 0.
-        geometry.computeBoundingBox();
-        geometry.translate(0, -geometry.boundingBox!.min.y, 0);
+        // Already baked into model space and grounded by the caller.
+        const geometry = baked.get(src)!;
         const material = materialForMesh(src);
         const buckets = partitionTriangles(geometry);
         addPartMesh(body, subGeometry(geometry, buckets.body), material);
@@ -249,7 +282,7 @@ function splitMeshRig(meshes: Mesh[], scale: number): ToyFigureRig {
  * Static (non-limb) parts grouped by source material, merged within each group:
  * vertex-colored GLBs stay one mesh; textured GLBs keep their Lambert maps.
  */
-function buildBody(staticMeshes: Mesh[]): Group {
+function buildBody(staticMeshes: Mesh[], baked: Map<Mesh, BufferGeometry>): Group {
     const groups = new Map<string, { material: Material | Material[]; meshes: Mesh[] }>();
     for (const src of staticMeshes) {
         const material = src.material;
@@ -268,7 +301,7 @@ function buildBody(staticMeshes: Mesh[]): Group {
     for (const group of groups.values()) {
         if (!Array.isArray(group.material) && group.meshes.length > 1) {
             const mesh = new Mesh(
-                mergeParts(group.meshes.map((src) => bakedGeometry(src))),
+                mergeParts(group.meshes.map((src) => baked.get(src)!)),
                 group.material,
             );
             mesh.castShadow = true;
@@ -276,7 +309,7 @@ function buildBody(staticMeshes: Mesh[]): Group {
             continue;
         }
         for (const src of group.meshes) {
-            const mesh = new Mesh(bakedGeometry(src), materialForMesh(src));
+            const mesh = new Mesh(baked.get(src)!, materialForMesh(src));
             mesh.castShadow = true;
             body.add(mesh);
         }
@@ -287,16 +320,93 @@ function buildBody(staticMeshes: Mesh[]): Group {
 /** Parsed GLTF scenes per URL, so rig rebuilds (dev-GUI split tuning) are cheap. */
 const gltfCache = new Map<string, Object3D>();
 
+export interface LanternLight {
+    color: string;
+    intensity: number;
+    /** World-unit reach (0 = infinite). */
+    distance: number;
+    /** Falloff exponent (2 is standard). */
+    decay?: number;
+}
+
+export interface AvatarRigOptions {
+    /** Uniform scale for the rig; ignored when `fitHeight` is set. */
+    scale?: number;
+    /** Measure the model's height and scale it to this world-unit height. */
+    fitHeight?: number;
+    /** Multiplier on the shared arm swing (default 1 = full shared swing). */
+    armSwingScale?: number;
+    /** Multiplier on the shared leg swing (default 1 = full shared swing). */
+    legSwingScale?: number;
+    /**
+     * Adds a point light at the GLB's `LanternGlow` node (named-part rigs
+     * only). When that node is a child of a named limb, the light is parented
+     * to the limb's pivot so it swings with the limb.
+     */
+    lantern?: LanternLight;
+}
+
+/** Node name that marks the lantern light position in a GLB (e.g. Joseph). */
+const LANTERN_ANCHOR_NAME = 'LanternGlow';
+
+function attachLantern(
+    config: LanternLight,
+    root: Object3D,
+    limbPivots: Map<Object3D, Group>,
+    fallbackParent: Group,
+    groundShift: number,
+): void {
+    const anchor = root.getObjectByName(LANTERN_ANCHOR_NAME);
+    if (!anchor) return;
+
+    const position = anchor.getWorldPosition(new Vector3());
+    position.y -= groundShift;
+
+    // If the anchor is parented to a named limb in the GLB, hang the light on
+    // that limb's pivot; otherwise it rides the root (grounded model space).
+    let host: Group | null = null;
+    for (let node: Object3D | null = anchor.parent; node && node !== root; node = node.parent) {
+        const pivot = limbPivots.get(node);
+        if (pivot) {
+            host = pivot;
+            break;
+        }
+    }
+
+    const light = new PointLight(
+        config.color,
+        config.intensity,
+        config.distance,
+        config.decay ?? 2,
+    );
+    light.name = 'lantern-light';
+    if (host) {
+        light.position.copy(position).sub(host.position);
+        host.add(light);
+    } else {
+        light.position.copy(position);
+        fallbackParent.add(light);
+    }
+}
+
+function applySwingScales(rig: ToyFigureRig, options: AvatarRigOptions): ToyFigureRig {
+    if (options.armSwingScale !== undefined) rig.armSwingScale = options.armSwingScale;
+    if (options.legSwingScale !== undefined) rig.legSwingScale = options.legSwingScale;
+    return rig;
+}
+
 /**
  * Loads an avatar GLB (Meshopt-compressed) and wraps it in the same
  * `ToyFigureRig` the procedural figure exposes, so `Villager` drives it
- * unchanged. If the model has named limb meshes (Arm_L/R plus Leg_L/R or
- * Foot_L/R) they become animated pivots; otherwise the whole model is
- * partitioned heuristically.
+ * unchanged. Named limb pairs become animated pivots — arms `Arm_L/R` (or
+ * `FrontLeg_L/R`), legs `Leg_L/R`, `Foot_L/R` or `BackLeg_L/R`. Either pair
+ * may be omitted (e.g. Joseph ships legs only): omitted limbs stay rigid in
+ * the body and their pivots are empty groups. Models with no complete named
+ * pair are partitioned heuristically.
  */
 export async function loadAvatarRig(
     url = '/models/player-avatar.glb',
-    scale = AVATAR_SCALE,
+    options: AvatarRigOptions = {},
 ): Promise<ToyFigureRig> {
     let root = gltfCache.get(url);
     if (!root) {
@@ -309,19 +419,46 @@ export async function loadAvatarRig(
     root.updateMatrixWorld(true);
     const meshes = collectMeshes(root);
 
-    const armL = pickLimb(meshes, ['Arm_L']);
-    const armR = pickLimb(meshes, ['Arm_R']);
+    const armL = pickLimb(meshes, ARM_NAMES.left);
+    const armR = pickLimb(meshes, ARM_NAMES.right);
     const legL = pickLimb(meshes, LEG_NAMES.left);
     const legR = pickLimb(meshes, LEG_NAMES.right);
-    const hasRig = !!(armL && armR && legL && legR);
-
-    const limbMeshes = [armL, armR, legL, legR].filter((mesh): mesh is Mesh => !!mesh);
-    if (limbMeshes.length > 0 && !hasRig) {
+    // A pair only counts when both sides exist; pairs are independent. Joseph
+    // ships legs only (sandals under a rigid robe), so the rest stays static
+    // in the body and his absent arm pivots are empty groups.
+    const armsNamed = !!armL && !!armR;
+    const legsNamed = !!legL && !!legR;
+    const halfPair = !!armL !== !!armR || !!legL !== !!legR;
+    if (halfPair) {
         console.warn(
-            'avatar GLB has partial limb names (need Arm_L, Arm_R and Leg_L/Foot_L,' +
-                ' Leg_R/Foot_R); falling back to the heuristic triangle split',
+            'avatar GLB has a half-named limb pair (need Arm_L + Arm_R, or' +
+                ' Leg_L/Foot_L/BackLeg_L + Leg_R/Foot_R/BackLeg_R);' +
+                ' falling back to the heuristic triangle split',
         );
     }
+    const hasRig = !halfPair && (armsNamed || legsNamed);
+
+    const limbMeshes = [armL, armR, legL, legR].filter((mesh): mesh is Mesh => !!mesh);
+
+    // Bake every mesh into model space exactly once (the finale's Mary + donkey
+    // GLB has a ~2M-triangle Body; re-cloning it per consumer would thrash).
+    const baked = new Map<Mesh, BufferGeometry>();
+    for (const mesh of meshes.values()) baked.set(mesh, bakedGeometry(mesh));
+
+    // Stand the ensemble on y = 0 (exports may center it on the origin) and
+    // measure it once; Villager writes `visual.position.y` (bob) directly, so
+    // the geometry itself must reach y = 0 at the hooves.
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const geometry of baked.values()) {
+        geometry.computeBoundingBox();
+        minY = Math.min(minY, geometry.boundingBox!.min.y);
+        maxY = Math.max(maxY, geometry.boundingBox!.max.y);
+    }
+    for (const geometry of baked.values()) geometry.translate(0, -minY, 0);
+    const scale = options.fitHeight
+        ? options.fitHeight / Math.max(maxY - minY, 0.001)
+        : (options.scale ?? AVATAR_SCALE);
 
     const limbSet = new Set(limbMeshes);
     const staticMeshes: Mesh[] = [];
@@ -331,35 +468,32 @@ export async function loadAvatarRig(
     }
 
     if (!hasRig) {
-        return splitMeshRig(staticMeshes, scale);
+        return applySwingScales(splitMeshRig(staticMeshes, scale, baked), options);
     }
 
-    const body = buildBody(staticMeshes);
-
+    const body = buildBody(staticMeshes, baked);
     const arms = {
-        left: limbPivot(armL!),
-        right: limbPivot(armR!),
+        left: armL ? limbPivot(armL, baked, minY) : new Group(),
+        right: armR ? limbPivot(armR, baked, minY) : new Group(),
     };
     const legs = {
-        left: limbPivot(legL!),
-        right: limbPivot(legR!),
+        left: legL ? limbPivot(legL, baked, minY) : new Group(),
+        right: legR ? limbPivot(legR, baked, minY) : new Group(),
     };
 
     const visual = new Group();
     visual.name = 'avatar';
     visual.scale.setScalar(scale);
-    // Exports may keep the model centred on the origin; Villager drives
-    // `visual.position.y` directly (bob), so ground via an inner group.
-    const ground = new Group();
-    for (const geometry of [
-        ...staticMeshes.map((mesh) => bakedGeometry(mesh)),
-        ...limbMeshes.map((mesh) => bakedGeometry(mesh)),
-    ]) {
-        geometry.computeBoundingBox();
-        ground.position.y = Math.min(ground.position.y, -geometry.boundingBox!.min.y);
-    }
-    ground.add(body, arms.left, arms.right, legs.left, legs.right);
-    visual.add(ground);
+    visual.add(body, arms.left, arms.right, legs.left, legs.right);
 
-    return { visual, body, arms, legs };
+    if (options.lantern) {
+        const limbPivots = new Map<Object3D, Group>();
+        if (armL) limbPivots.set(armL, arms.left);
+        if (armR) limbPivots.set(armR, arms.right);
+        if (legL) limbPivots.set(legL, legs.left);
+        if (legR) limbPivots.set(legR, legs.right);
+        attachLantern(options.lantern, root, limbPivots, visual, minY);
+    }
+
+    return applySwingScales({ visual, body, arms, legs }, options);
 }

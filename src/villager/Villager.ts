@@ -446,13 +446,15 @@ export class Villager {
             idle * Math.sin(this.#idleTime * 0.9) * idleSway;
 
         const swing = Math.sin(this.#walkPhase);
-        this.#rig.arms.left.rotation.x = walk * swing * armSwing;
-        this.#rig.arms.right.rotation.x = -walk * swing * armSwing;
-        this.#rig.legs.left.rotation.x = -walk * swing * legSwing;
-        this.#rig.legs.right.rotation.x = walk * swing * legSwing;
+        const armScale = this.#rig.armSwingScale ?? 1;
+        const legScale = this.#rig.legSwingScale ?? 1;
+        this.#rig.arms.left.rotation.x = walk * swing * armSwing * armScale;
+        this.#rig.arms.right.rotation.x = -walk * swing * armSwing * armScale;
+        this.#rig.legs.left.rotation.x = -walk * swing * legSwing * legScale;
+        this.#rig.legs.right.rotation.x = walk * swing * legSwing * legScale;
 
         // Idle arms breathe a little so the villager never looks frozen.
-        const breathe = idle * Math.sin(this.#idleTime * 1.3) * 0.05;
+        const breathe = idle * Math.sin(this.#idleTime * 1.3) * 0.05 * armScale;
         this.#rig.arms.left.rotation.x += breathe;
         this.#rig.arms.right.rotation.x -= breathe;
     }

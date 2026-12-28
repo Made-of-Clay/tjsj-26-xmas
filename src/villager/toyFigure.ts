@@ -40,6 +40,10 @@ export interface ToyFigureRig {
     body: Group;
     arms: { left: Group; right: Group };
     legs: { left: Group; right: Group };
+    /** Per-rig multiplier on the shared arm swing (default 1). */
+    armSwingScale?: number;
+    /** Per-rig multiplier on the shared leg swing (default 1). */
+    legSwingScale?: number;
 }
 
 const material = new MeshLambertMaterial({ vertexColors: true });
