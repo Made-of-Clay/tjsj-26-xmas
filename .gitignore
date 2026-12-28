@@ -29,3 +29,7 @@ tmp/
 # agent-modeling generated work (see assets/README.md)
 assets/*
 !assets/README.md
+
+# Don't track Blender backups
+*.blend
+*.blend1
