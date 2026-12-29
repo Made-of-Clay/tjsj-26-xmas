@@ -49,7 +49,7 @@ const ROLL_DEG = 130;
 /** Rotation the procedural fallback was tuned with (the GLB uses config). */
 const FALLBACK_ROTATION = { x: 7, y: -11, z: -24 };
 
-const BABY_MODEL_URL = '/models/baby-jesus-0.03.glb';
+const BABY_MODEL_URL = '/models/baby-jesus.glb';
 const BABY_TARGET_SIZE = 0.4;
 const BABY_GLB_DISTANCE = 0.86;
 /** Model faces +Z; look from slightly right and above so the face reads. */
