@@ -113,6 +113,10 @@ export interface GameConfig {
         walkSpeed: number;
         /** Finale-card baby portrait rotation in degrees (whole body). */
         babyRotationDeg: { x: number; y: number; z: number };
+        /** Warm point light over the manger baby (ramps from 0 up to intensity). */
+        mangerGlow: {
+            intensity: number;
+        };
     };
     audio: {
         /** Master gain for the synthesized cues (0 = silent). */
@@ -281,6 +285,9 @@ export const config: GameConfig = {
     finale: {
         walkSpeed: 1.4,
         babyRotationDeg: { x: 0, y: 0, z: 0 },
+        mangerGlow: {
+            intensity: 0.3,
+        },
     },
     audio: {
         volume: 0.55,

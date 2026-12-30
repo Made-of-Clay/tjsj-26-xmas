@@ -6,6 +6,10 @@ import type { Finale } from './finale';
 export function addFinaleDevGui(finale: Finale): void {
     const folder = getGui().addFolder('Finale');
     folder.add({ forceFinale: () => finale.start(true) }, 'forceFinale').name('▶ force finale');
+    folder
+        .add(config.finale.mangerGlow, 'intensity', 0, 6, 0.05)
+        .name('Manger glow intensity')
+        .onChange(() => finale.applyMangerGlowIntensity());
 
     const r = config.finale.babyRotationDeg;
     const baby = folder.addFolder('Baby portrait rotation (deg)');

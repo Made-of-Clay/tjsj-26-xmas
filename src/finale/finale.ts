@@ -49,7 +49,7 @@ const SIDE_OFFSET_RATE = 3.5;
 const FINAL_OFFSETS = [SIDE_OFFSETS.joseph, SIDE_OFFSETS.maryDonkey] as const;
 
 const STAR = { color: '#ffe0a0', intensity: 1.8 };
-const GLOW = { color: '#ffb45e', peak: 3.2, settle: 1.6 };
+const GLOW = { color: '#ffb45e' };
 
 /** Crib sits at this local stable-space offset (before yawForDir rotation). */
 const MANGER_LOCAL = new Vector3(0, 0.16, 0.05);
@@ -163,6 +163,13 @@ export class Finale {
         }
         load('mary-donkey', MARY_DONKEY, this.#mary);
         load('joseph', JOSEPH_MODEL, this.#joseph);
+    }
+
+    /** Dev GUI hook: apply the glow target immediately once the reveal has settled. */
+    applyMangerGlowIntensity(): void {
+        if (this.#state === 'done') {
+            this.#glow.intensity = config.finale.mangerGlow.intensity;
+        }
     }
 
     /** Preload the baby model so it can appear in the manger on arrival. */
@@ -474,11 +481,7 @@ export class Finale {
         this.#starMaterial.opacity = t;
         this.events.emit('star-brightness', t);
 
-        const pulse =
-            this.#revealAge < 2
-                ? GLOW.peak * t
-                : GLOW.settle + Math.sin((this.#revealAge - 2) * 1.4) * 0.25;
-        this.#glow.intensity = pulse;
+        this.#glow.intensity = config.finale.mangerGlow.intensity * t;
     }
 
     #finish(): void {
@@ -488,7 +491,7 @@ export class Finale {
         }
         this.#starMaterial.emissiveIntensity = STAR.intensity;
         this.#starMaterial.opacity = 1;
-        this.#glow.intensity = GLOW.settle;
+        this.#glow.intensity = config.finale.mangerGlow.intensity;
         this.events.emit('star-brightness', 1);
         config.movement.speed = this.#normalSpeed;
         this.#state = 'done';
