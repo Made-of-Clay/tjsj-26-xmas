@@ -18,17 +18,13 @@ const PALETTE = {
     // 1st-century cobblestone: warm limestone/sandstone mix with dusty mortar.
     cobble: ['#9a8f82', '#8f8578', '#a79a8a', '#7f766c', '#b1a596'],
     mortar: '#6f665d',
-    wall: ['#8d7b6a', '#82705f', '#97836f'],
-    roof: '#8f4348',
     roofSnow: '#eef4ff',
     stableWood: '#6f4b2e',
     stableWoodLight: '#8a613c',
     stableRoof: '#b98a4e',
     hay: '#d9a441',
     star: '#ffe0a0',
-    stone: '#7f8899',
     window: '#ffd08a',
-    door: '#4a3527',
     gatePost: '#5c4433',
     gateStone: '#8d9bb0',
     gateStoneLight: '#a9b6c8',
@@ -128,7 +124,7 @@ function roadSurface(mask: EdgeMask): BufferGeometry {
 }
 
 /** Triangular prism, ridge along X, base sitting on y = 0. */
-function gablePrism(width: number, depth: number, height: number): BufferGeometry {
+export function gablePrism(width: number, depth: number, height: number): BufferGeometry {
     const w = width / 2;
     const d = depth / 2;
     const positions = new Float32Array([
@@ -197,55 +193,9 @@ function gablePrism(width: number, depth: number, height: number): BufferGeometr
     return geometry;
 }
 
-/** Maps local +Z onto the given direction. */
-function yawForDir(dir: number): number {
+/** Maps local +Z onto the given direction. Shared with the building builders. */
+export function yawForDir(dir: number): number {
     return (((2 - dir) % 4) * Math.PI) / 2;
-}
-
-function houseTile(
-    roads: EdgeMask,
-    buildings: EdgeMask,
-    rotation: number,
-    shade: number,
-): BufferGeometry {
-    const parts: BufferGeometry[] = [];
-    const paired = buildings !== 0;
-    const ridgeAlongZ = paired ? maskDirs(buildings)[0] % 2 === 0 : rotation % 2 === 1;
-
-    const body = new BoxGeometry(paired ? 1 : 0.84, 0.46, 0.64);
-    body.translate(0, 0.23, 0);
-    parts.push(colorize(body, PALETTE.wall[shade % PALETTE.wall.length], 0.05, shade + 3));
-
-    const roof = gablePrism(paired ? 1 : 0.98, 0.8, 0.3);
-    roof.translate(0, 0.46, 0);
-    parts.push(colorize(roof, PALETTE.roof, 0.04));
-
-    const snowCap = new BoxGeometry(paired ? 1.04 : 1.02, 0.035, 0.1);
-    snowCap.translate(0, 0.775, 0);
-    parts.push(colorize(snowCap, PALETTE.roofSnow, 0.02));
-
-    const chimney = new BoxGeometry(0.1, 0.24, 0.1);
-    chimney.translate(0.24, 0.62, -0.12);
-    parts.push(colorize(chimney, PALETTE.stone, 0.05));
-
-    if (!paired) {
-        for (const side of [-1, 1]) {
-            const window = new BoxGeometry(0.16, 0.14, 0.02);
-            window.translate(0, 0.3, side * 0.325);
-            parts.push(colorize(window, PALETTE.window));
-        }
-    }
-
-    if (roads !== 0) {
-        const door = new BoxGeometry(0.2, 0.32, 0.02);
-        door.translate(0, 0.16, 0.325);
-        parts.push(colorize(door, PALETTE.door));
-    }
-
-    const merged = mergeParts(parts);
-    const yaw = roads !== 0 ? yawForDir(maskDirs(roads)[0]) : ridgeAlongZ ? Math.PI / 2 : 0;
-    merged.rotateY(yaw);
-    return merged;
 }
 
 /**
@@ -489,14 +439,17 @@ export function makeMoundGeometry(): BufferGeometry {
     return moundGeometry();
 }
 
-export function buildTileGeometry(cell: GridCell, shade: number): BufferGeometry {
+export function buildTileGeometry(
+    cell: Pick<GridCell, 'tile' | 'roads'>,
+    shade: number,
+): BufferGeometry {
     const parts: BufferGeometry[] = [slab(shade)];
 
     if (cell.roads !== 0) parts.push(roadSurface(cell.roads));
 
-    if (cell.tile === 'house') {
-        parts.push(houseTile(cell.roads, cell.buildings, cell.rotation, shade));
-    } else if (cell.tile === 'stable') {
+    // Houses are separate textured geometry: see ../models/modelFactories.ts
+    // and buildingGeometry.ts (the tile base stays vertex-coloured).
+    if (cell.tile === 'stable') {
         parts.push(stableTile(cell.roads, shade));
     } else if (cell.tile === 'gate') {
         parts.push(gateTile(cell.roads));

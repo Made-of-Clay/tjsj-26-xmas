@@ -40,6 +40,14 @@ Game classes (user decision): hero / prop / background. Agent-modeling `pipeline
 | Tileset (road/field/house tiles)                   | background | procedural                        | procedural tiles                                    | keep procedural          | Step 01 inventory; vertex-colored merged meshes.                                                                                                                                                                                                                                  |
 | Trees / snow mounds                                | background | procedural                        | instanced procedural                                | keep procedural          | `src/world/renderWorld.ts`.                                                                                                                                                                                                                                                       |
 
+> 2026-12-30: user direction — house tiles now read via a procedural canvas
+> **texture atlas** (`src/world/buildingTextures.ts`) on a deliberately simple
+> mesh (`src/world/buildingGeometry.ts`), resembling
+> `src/models/concepts/village-orthographic.jpeg`. This supersedes the
+> "vertex colors only" rule for house tiles (camera is too distant for mesh
+> detail); window panes glow through an emissive map into the bloom pass.
+> Stable/gate remain vertex-coloured.
+
 ## Not-a-model / code changes needed
 
 - [ ] Rename lamp visuals to torch (procedural) while keeping task kind `lamp` stable (or migrate deliberately). Touch: `taskMeshes.ts`, `effects.ts` (burst color/name), any labels.
