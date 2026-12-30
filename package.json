@@ -15,12 +15,12 @@
   "dependencies": {
     "lil-gui": "^0.21.0",
     "stats.js": "^0.17.0",
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/stats": "^0.16.30",
     "@types/stats.js": "^0.17.4",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "agent-modeling": "github:Made-of-Clay/agent-modeling",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.72.0",
