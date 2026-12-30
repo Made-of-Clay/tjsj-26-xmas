@@ -163,7 +163,7 @@ export interface GameConfig {
             distance: number;
             /** Physically-based-ish falloff (2 is standard). */
             decay: number;
-            /** Height above tile origin (near the flame). */
+            /** Height above tile origin (near the half-size flame). */
             height: number;
             /** Seconds to fade in when a lamp lights. */
             fadeIn: number;
@@ -328,7 +328,7 @@ export const config: GameConfig = {
             intensity: 1.4,
             distance: 2.6,
             decay: 2,
-            height: 0.95,
+            height: 0.48,
             fadeIn: 0.45,
         },
         sky: {

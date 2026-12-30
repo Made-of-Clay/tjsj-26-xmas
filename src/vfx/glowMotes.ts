@@ -11,6 +11,7 @@ import {
 import { SpriteNodeMaterial } from 'three/webgpu';
 import { float, instancedBufferAttribute, length, smoothstep, uniform, uv, vec2 } from 'three/tsl';
 import { config } from '../config';
+import { TORCH_SCALE } from '../models/modelFactories';
 import { disableBloom } from './bloomChannels';
 
 interface Mote {
@@ -94,7 +95,8 @@ export function createGlowMotes(scene: Scene, getEmitters: () => readonly Vec3[]
             if (mote.active) continue;
             cursor = (index + 1) % capacity;
             mote.x = emitter.x + (Math.random() - 0.5) * 0.12;
-            mote.y = emitter.y + 0.78 + Math.random() * 0.08;
+            mote.y =
+                emitter.y + (config.vfx.flame.baseY + 0.02 + Math.random() * 0.08) * TORCH_SCALE;
             mote.z = emitter.z + (Math.random() - 0.5) * 0.12;
             mote.vx = (Math.random() - 0.5) * 0.22;
             mote.vz = (Math.random() - 0.5) * 0.22;

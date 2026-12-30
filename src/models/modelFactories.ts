@@ -439,6 +439,9 @@ export function makeBrambleGeometry(): BufferGeometry {
     return mergeParts(parts);
 }
 
+/** Uniform size factor for torches so they read as handheld stakes, not lampposts. */
+export const TORCH_SCALE = 0.5;
+
 export function makeTorchBodyGeometry(): BufferGeometry {
     // Wooden stake, wrap and base: these stay dark when the torch is lit.
     const post = new CylinderGeometry(0.03, 0.05, 0.78, 6);
@@ -601,7 +604,7 @@ export function buildTaskModel(params: TaskModelParams): TaskModelResult {
     const group = new Group();
     group.name = params.id ?? params.kind;
     group.rotation.y = params.yaw ?? 0;
-    group.scale.setScalar(params.scale ?? 1);
+    group.scale.setScalar((params.scale ?? 1) * (params.kind === 'torch' ? TORCH_SCALE : 1));
 
     if (params.kind === 'torch') {
         const body = new Mesh(geometries.torchBody, material);
