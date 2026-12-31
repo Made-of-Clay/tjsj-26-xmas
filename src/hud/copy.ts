@@ -9,7 +9,7 @@
  */
 export const copy = {
     /** HUD-SLOT: title card headline (top centre). */
-    title: 'Little Light',
+    title: 'This Little Light',
     /** HUD-SLOT: title card line under the headline. */
     subtitle: 'Prepare the way for this Little Light',
     /** HUD-SLOT: label before the snow counter, e.g. "Snow cleared". */
@@ -24,7 +24,7 @@ export const copy = {
     finaleBody:
         '“For unto us a child is born, unto us a son is given: and the government shall be upon his shoulder: and his name shall be called Wonderful, Counsellor, The mighty God, The everlasting Father, The Prince of Peace.”',
     /** HUD-SLOT: credits line (bottom corner). */
-    credits: 'TODO(credits)',
+    credits: '',
     /** HUD-SLOT: cutscene skip hint, e.g. "press space to skip". */
     skipHint: 'Skip Scene',
     /** HUD-SLOT: desktop camera-pan hint (bottom centre). */
