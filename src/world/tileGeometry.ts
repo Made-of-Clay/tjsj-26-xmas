@@ -4,8 +4,9 @@ import {
     BufferGeometry,
     ConeGeometry,
     CylinderGeometry,
+    ExtrudeGeometry,
     IcosahedronGeometry,
-    OctahedronGeometry,
+    Shape,
 } from 'three';
 import { colorize, mergeParts } from '../helpers/vertexGeometry';
 import { hashCell } from './rng';
@@ -252,6 +253,30 @@ function moundGeometry(): BufferGeometry {
     return colorize(geometry, PALETTE.mound, 0.06);
 }
 
+export function makeStarGeometry(radius = 0.105, depth = 0.028): BufferGeometry {
+    const outer = radius;
+    const inner = radius * 0.45;
+    const shape = new Shape();
+    // 5-point star in the XY plane (upright, classic Bethlehem/star-on-top orientation).
+    for (let i = 0; i < 10; i++) {
+        const angle = Math.PI / 2 + (i * Math.PI) / 5;
+        const r = i % 2 === 0 ? outer : inner;
+        const x = Math.cos(angle) * r;
+        const y = Math.sin(angle) * r;
+        if (i === 0) shape.moveTo(x, y);
+        else shape.lineTo(x, y);
+    }
+    shape.closePath();
+
+    const geometry = new ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+    // Center the extrusion on Z and face the fixed isometric camera.
+    geometry.translate(0, 0, -depth / 2);
+    geometry.rotateY(Math.PI / 4);
+    geometry.computeVertexNormals();
+    return geometry;
+}
+
+
 export function makePineGeometry(): BufferGeometry {
     return pineGeometry();
 }
@@ -269,13 +294,10 @@ export function buildTileGeometry(
     if (cell.roads !== 0) parts.push(roadSurface(cell.roads));
 
     // Houses and stables are separate textured geometry: see
-    // buildingGeometry.ts (the tile base stays vertex-coloured). The stable
-    // keeps only its guiding star here; the finale overlays its own star.
-    if (cell.tile === 'stable') {
-        const star = new OctahedronGeometry(0.085, 0);
-        star.translate(0, 0.99, 0);
-        parts.push(colorize(star, PALETTE.star, 0.03, shade + 18));
-    } else if (cell.tile === 'gate') {
+    // buildingGeometry.ts (the tile base stays vertex-coloured). The stable's
+    // star is added as a separate emissive mesh by renderWorld (so finale can
+    // illuminate it without an overlay cube).
+    if (cell.tile === 'gate') {
         parts.push(gateTile(cell.roads));
     }
 

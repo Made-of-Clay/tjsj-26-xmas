@@ -2,9 +2,7 @@ import {
     Box3,
     Group,
     MathUtils,
-    Mesh,
     MeshLambertMaterial,
-    OctahedronGeometry,
     PointLight,
     Vector3,
     type Object3D,
@@ -48,7 +46,7 @@ const SIDE_OFFSET_RATE = 3.5;
 /** Lateral targets in cast order; applied on arrival, never during the walk. */
 const FINAL_OFFSETS = [SIDE_OFFSETS.joseph, SIDE_OFFSETS.maryDonkey] as const;
 
-const STAR = { color: '#ffe0a0', intensity: 1.8 };
+const STAR_INTENSITY = 2.2;
 const GLOW = { color: '#ffb45e' };
 
 /** The baby-jesus.glb manger rests on the stable's straw bed (floor top 0.06). */
@@ -89,9 +87,8 @@ export class Finale {
     #state: FinaleState = 'idle';
     #elapsed = 0;
     #revealAge = 0;
-    #star: Mesh;
-    #starMaterial: MeshLambertMaterial;
     #glow: PointLight;
+    #stableStarMaterial: MeshLambertMaterial | null = null;
     #baby: Object3D | null = null;
     #babyLoaded = false;
     #babyShown = false;
@@ -126,18 +123,10 @@ export class Finale {
             unsubscribe: () => {},
         }));
 
-        // Arrival props (hidden until the walkers get there): star overlay, warm glow.
-        this.#starMaterial = new MeshLambertMaterial({
-            color: STAR.color,
-            emissive: STAR.color,
-            emissiveIntensity: 0,
-            transparent: true,
-            opacity: 0,
-        });
-        this.#star = new Mesh(new OctahedronGeometry(0.095, 0), this.#starMaterial);
+        // Arrival prop: warm glow that illuminates the stable's star at the finale.
         this.#glow = new PointLight(GLOW.color, 0, 7, 2);
 
-        this.#group.add(joseph.object, mary.object, this.#star, this.#glow);
+        this.#group.add(joseph.object, mary.object, this.#glow);
         scene.add(this.#group);
     }
 
@@ -271,8 +260,8 @@ export class Finale {
     reset(): void {
         for (const walker of this.#walkers) walker.unsubscribe();
         this.#group.visible = false;
-        this.#starMaterial.emissiveIntensity = 0;
-        this.#starMaterial.opacity = 0;
+        if (this.#stableStarMaterial) this.#stableStarMaterial.emissiveIntensity = 0;
+        this.#stableStarMaterial = null;
         this.#glow.intensity = 0;
         this.events.emit('star-brightness', 0);
         if (this.#baby) this.#baby.visible = false;
@@ -393,8 +382,29 @@ export class Finale {
 
     #placeRevealProps(world: WorldGrid): void {
         const centre = cellToWorld(world, world.stable);
-        this.#star.position.set(centre.x, 0.99, centre.z);
         this.#glow.position.set(centre.x, 0.6, centre.z);
+        this.#stableStarMaterial = this.#findStableStarMaterial();
+        // Start dim so the reveal can brighten it.
+        if (this.#stableStarMaterial) this.#stableStarMaterial.emissiveIntensity = 0;
+    }
+
+    #findStableStarMaterial(): MeshLambertMaterial | null {
+        // The stable star is a named mesh added by renderWorld to the stable tile.
+        // Search the scene graph via the world root's parent (scene) by walking up
+        // from this group (this group is in the scene).
+        let root: Object3D | null = this.#group;
+        while (root.parent) root = root.parent;
+        let found: MeshLambertMaterial | null = null;
+        root.traverse((obj) => {
+            if (found) return;
+            if (obj.name !== 'stable-star') return;
+            const mesh = obj as unknown as { material?: unknown };
+            const mat = mesh.material;
+            if (mat && (mat as MeshLambertMaterial).isMeshLambertMaterial) {
+                found = mat as MeshLambertMaterial;
+            }
+        });
+        return found;
     }
 
     #placeBabyInManger(world: WorldGrid): void {
@@ -476,11 +486,9 @@ export class Finale {
 
     #animateReveal(): void {
         const t = MathUtils.smoothstep(Math.min(1, this.#revealAge / 2), 0, 1);
-        // Star and warm glow ramp with a soft ease as the family arrives.
-        this.#starMaterial.emissiveIntensity = STAR.intensity * t;
-        this.#starMaterial.opacity = t;
+        // Warm glow ramps and the stable's real star brightens as the family arrives.
+        if (this.#stableStarMaterial) this.#stableStarMaterial.emissiveIntensity = STAR_INTENSITY * t;
         this.events.emit('star-brightness', t);
-
         this.#glow.intensity = config.finale.mangerGlow.intensity * t;
     }
 
@@ -489,8 +497,7 @@ export class Finale {
             walker.unsubscribe();
             walker.finished = true;
         }
-        this.#starMaterial.emissiveIntensity = STAR.intensity;
-        this.#starMaterial.opacity = 1;
+        if (this.#stableStarMaterial) this.#stableStarMaterial.emissiveIntensity = STAR_INTENSITY;
         this.#glow.intensity = config.finale.mangerGlow.intensity;
         this.events.emit('star-brightness', 1);
         config.movement.speed = this.#normalSpeed;

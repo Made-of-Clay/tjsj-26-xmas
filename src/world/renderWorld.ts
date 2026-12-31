@@ -12,7 +12,7 @@ import { hashCell } from './rng';
 import { makePropGeometry } from '../models/modelFactories';
 import { buildBuildingGeometries, type BuildingGeometries } from './buildingGeometry';
 import { createBuildingMaterial } from './buildingTextures';
-import { buildTileGeometry } from './tileGeometry';
+import { buildTileGeometry, makeStarGeometry } from './tileGeometry';
 import type { WorldGrid } from './types';
 
 interface Placement {
@@ -121,6 +121,20 @@ export function renderWorld(world: WorldGrid): Group {
                     buildingMesh.add(new Mesh(building.windows, buildingMaterial));
                 }
                 mesh.add(buildingMesh);
+            }
+
+            // A real star above the stable (not the tile's cube). Emissive so the
+            // finale can "illuminate" it by ramping intensity.
+            if (cell.tile === 'stable') {
+                const starMaterial = new MeshLambertMaterial({
+                    color: '#ffe0a0',
+                    emissive: '#ffe0a0',
+                    emissiveIntensity: 0,
+                });
+                const star = new Mesh(makeStarGeometry(0.105, 0.028), starMaterial);
+                star.name = 'stable-star';
+                star.position.set(0, 0.99, 0);
+                mesh.add(star);
             }
         }
 
