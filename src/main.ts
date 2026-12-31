@@ -90,6 +90,10 @@ const compact = isCompactDevice();
 // WebGPU (Dawn/Vulkan) can hit VK_ERROR_OUT_OF_DEVICE_MEMORY/device-lost (e.g. T600).
 // Opt into native WebGPU with ?webgpu.
 const useWebGPU = new URLSearchParams(location.search).has('webgpu');
+const debugMode = new URLSearchParams(location.search).has('debug');
+if (!debugMode) {
+    config.seed = Math.floor(Math.random() * 1_000_000_000);
+}
 const renderer = new WebGPURenderer({
     canvas,
     antialias: !useWebGPU,
