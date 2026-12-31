@@ -1,8 +1,8 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, IcosahedronGeometry } from 'three';
 import { mergeParts } from '../helpers/vertexGeometry';
 import { BUILDING_REGIONS, type AtlasRegion } from './buildingTextures';
 import { gablePrism, yawForDir } from './tileGeometry';
-import { maskDirs, type EdgeMask } from './types';
+import { maskDirs, type EdgeMask, type GridCell } from './types';
 
 const ATLAS_PX = 512;
 const REGION_INSET_PX = 2;
@@ -20,6 +20,26 @@ const PLASTER_REGIONS: RegionMap = {
     x: BUILDING_REGIONS.plaster,
     y: BUILDING_REGIONS.plaster,
     z: BUILDING_REGIONS.plaster,
+};
+const PLANK_REGIONS: RegionMap = {
+    x: BUILDING_REGIONS.planks,
+    y: BUILDING_REGIONS.planks,
+    z: BUILDING_REGIONS.planks,
+};
+const HAY_REGIONS: RegionMap = {
+    x: BUILDING_REGIONS.hay,
+    y: BUILDING_REGIONS.hay,
+    z: BUILDING_REGIONS.hay,
+};
+const BEAM_REGIONS: RegionMap = {
+    x: BUILDING_REGIONS.beam,
+    y: BUILDING_REGIONS.beam,
+    z: BUILDING_REGIONS.beam,
+};
+const LANTERN_REGIONS: RegionMap = {
+    x: BUILDING_REGIONS.lantern,
+    y: BUILDING_REGIONS.lantern,
+    z: BUILDING_REGIONS.lantern,
 };
 
 /**
@@ -88,11 +108,249 @@ export function projectUVs(
     return geometry;
 }
 
-export interface HouseGeometries {
-    /** Walls, roof, snow, chimney, door — one merged, atlas-mapped geometry. */
+export interface BuildingGeometries {
+    /** Walls, roof, trim — one merged, atlas-mapped geometry. */
     building: BufferGeometry;
-    /** Window quads only: same material, but their pane area is emissive. */
-    windows: BufferGeometry;
+    /** Window quads only (houses): same material, pane area is emissive. */
+    windows: BufferGeometry | null;
+}
+
+/**
+ * Stable tile per `concepts/stable.jpeg`: hay floor with a cleared straw bed
+ * where the manger from `baby-jesus.glb` lands at the finale, plank walls
+ * whose gaps leak warm lantern light, stone bases, an exposed king-post truss
+ * over the open front, straw tufts at the eaves and a glowing hanging lantern.
+ * Built in the canonical stable frame (opening face +Z, back wall at -Z) and
+ * yawed so the opening faces the road.
+ */
+export function buildStableGeometries(roads: EdgeMask): BuildingGeometries {
+    const parts: BufferGeometry[] = [];
+
+    // Hay floor across the tile; the straw bed marks the manger spot.
+    const floor = new BoxGeometry(0.9, 0.06, 0.9);
+    floor.translate(0, 0.03, 0);
+    projectUVs(floor, HAY_REGIONS);
+    parts.push(floor);
+
+    const bed = new BoxGeometry(0.34, 0.014, 0.26);
+    bed.translate(0, 0.061, 0.05);
+    projectUVs(bed, HAY_REGIONS);
+    parts.push(bed);
+
+    // Weathered plank walls: the back wall spans between the side walls so no
+    // outer corner faces overlap coplanar (kept from the reviewed layout).
+    const backWall = new BoxGeometry(0.74, 0.44, 0.08);
+    backWall.translate(0, 0.28, -0.41);
+    projectUVs(backWall, PLANK_REGIONS);
+    parts.push(backWall);
+
+    for (const side of [-1, 1]) {
+        const sideWall = new BoxGeometry(0.08, 0.44, 0.37);
+        sideWall.translate(side * 0.41, 0.28, -0.265);
+        projectUVs(sideWall, PLANK_REGIONS);
+        parts.push(sideWall);
+
+        // Timber post on a stone block base; posts stop under the lintel.
+        const post = new BoxGeometry(0.08, 0.44, 0.08);
+        post.translate(side * 0.41, 0.26, -0.04);
+        projectUVs(post, BEAM_REGIONS);
+        parts.push(post);
+
+        const postBase = new BoxGeometry(0.16, 0.1, 0.16);
+        postBase.translate(side * 0.41, 0.05, -0.04);
+        projectUVs(postBase, STONE_REGIONS, { u: 0.4, v: 0.4 });
+        parts.push(postBase);
+    }
+
+    // Low stone course along the back wall foot.
+    const baseCourse = new BoxGeometry(0.78, 0.1, 0.1);
+    baseCourse.translate(0, 0.05, -0.41);
+    projectUVs(baseCourse, STONE_REGIONS, { u: 1.05, v: 0.35 });
+    parts.push(baseCourse);
+
+    // Lintel, then the king-post truss filling the open gable above it.
+    const lintel = new BoxGeometry(0.9, 0.08, 0.08);
+    lintel.translate(0, 0.52, -0.04);
+    projectUVs(lintel, BEAM_REGIONS);
+    parts.push(lintel);
+
+    const kingPost = new BoxGeometry(0.07, 0.27, 0.06);
+    kingPost.translate(0, 0.695, -0.04);
+    projectUVs(kingPost, BEAM_REGIONS);
+    parts.push(kingPost);
+
+    for (const side of [-1, 1]) {
+        const brace = new BoxGeometry(0.44, 0.055, 0.055);
+        brace.rotateZ(-side * 0.56);
+        brace.translate(side * 0.185, 0.685, -0.04);
+        projectUVs(brace, BEAM_REGIONS);
+        parts.push(brace);
+    }
+
+    // Open shed wedge: no front fascia, so the truss and interior read from
+    // the front; the snow blanket carries the visible roof mass (side = \).
+    const roofFront = 0.04;
+    const roofBack = -0.48;
+    const roofDepth = roofFront - roofBack;
+    const roofRise = 0.3;
+    const roofBaseY = 0.56;
+    const roofSlope = Math.atan2(roofRise, roofDepth);
+    const roofLength = Math.hypot(roofDepth, roofRise);
+    const roof = openShedPrism(0.98, roofDepth, roofRise);
+    roof.translate(0, roofBaseY, (roofFront + roofBack) / 2);
+    projectUVs(roof, { x: BUILDING_REGIONS.beam, y: BUILDING_REGIONS.roof });
+    parts.push(roof);
+
+    const snow = new BoxGeometry(1.0, 0.04, roofLength * 0.94);
+    snow.rotateX(-roofSlope);
+    snow.translate(
+        0,
+        roofBaseY + roofRise / 2 + Math.cos(roofSlope) * 0.022,
+        (roofFront + roofBack) / 2 - Math.sin(roofSlope) * 0.022,
+    );
+    projectUVs(snow, {
+        x: BUILDING_REGIONS.snow,
+        y: BUILDING_REGIONS.snow,
+        z: BUILDING_REGIONS.snow,
+    });
+    parts.push(snow);
+
+    // Straw tufts hanging from the front roof edge.
+    for (const x of [-0.3, 0.0, 0.3]) {
+        const tuft = new BoxGeometry(0.13, 0.05, 0.08);
+        tuft.translate(x, 0.835, 0.05);
+        projectUVs(tuft, HAY_REGIONS);
+        parts.push(tuft);
+    }
+
+    // Rafter tails under the front edge, like the concept's eave ends.
+    for (const x of [-0.3, 0.0, 0.3]) {
+        const tail = new BoxGeometry(0.07, 0.06, 0.1);
+        tail.translate(x, 0.8, 0.02);
+        projectUVs(tail, BEAM_REGIONS);
+        parts.push(tail);
+    }
+
+    // Lantern hanging under the lintel; its glass region is emissive. It
+    // clears the swaddled baby standing in the manger below (top ~0.33).
+    const hanger = new BoxGeometry(0.02, 0.024, 0.02);
+    hanger.translate(0, 0.468, -0.04);
+    projectUVs(hanger, BEAM_REGIONS);
+    parts.push(hanger);
+
+    const lantern = new BoxGeometry(0.09, 0.11, 0.09);
+    lantern.translate(0, 0.407, -0.04);
+    projectUVs(lantern, LANTERN_REGIONS);
+    parts.push(lantern);
+
+    // Hay piles tucked against the walls, clear of the manger space.
+    for (const pile of [
+        { x: -0.28, z: -0.24, r: 0.09 },
+        { x: 0.29, z: -0.28, r: 0.075 },
+        { x: 0.24, z: -0.1, r: 0.055 },
+    ]) {
+        const geometry = new IcosahedronGeometry(pile.r, 0);
+        geometry.scale(1, 0.55, 1);
+        geometry.translate(pile.x, pile.r * 0.55 + 0.06, pile.z);
+        projectUVs(geometry, HAY_REGIONS);
+        parts.push(geometry);
+    }
+
+    const building = mergeParts(parts);
+    building.rotateY(yawForDir(maskDirs(roads)[0] ?? 2));
+    return { building, windows: null };
+}
+
+/**
+ * Wedge roof prism: rectangular base at y=0, high along the +Z edge, sloping
+ * down to y=0 at the -Z edge. Unlike a closed shed, the vertical front face
+ * is left open so the truss below stays visible from the opening side.
+ */
+function openShedPrism(width: number, depth: number, height: number): BufferGeometry {
+    const w = width / 2;
+    const d = depth / 2;
+    // Top slope (down toward -Z), bottom, and the two triangular ends.
+    const positions = new Float32Array([
+        // top slope
+        -w,
+        height,
+        d,
+        w,
+        height,
+        d,
+        w,
+        0,
+        -d,
+        -w,
+        height,
+        d,
+        w,
+        0,
+        -d,
+        -w,
+        0,
+        -d,
+        // bottom
+        -w,
+        0,
+        -d,
+        w,
+        0,
+        -d,
+        w,
+        0,
+        d,
+        -w,
+        0,
+        -d,
+        w,
+        0,
+        d,
+        -w,
+        0,
+        d,
+        // right side (+X triangle)
+        w,
+        0,
+        d,
+        w,
+        0,
+        -d,
+        w,
+        height,
+        d,
+        // left side (-X triangle)
+        -w,
+        0,
+        -d,
+        -w,
+        0,
+        d,
+        -w,
+        height,
+        d,
+    ]);
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(positions, 3));
+    geometry.setAttribute(
+        'uv',
+        new BufferAttribute(new Float32Array((positions.length / 3) * 2), 2),
+    );
+    geometry.computeVertexNormals();
+    return geometry;
+}
+
+/** Textured building for a tile, or null when the tile has no building. */
+export function buildBuildingGeometries(
+    cell: Pick<GridCell, 'tile' | 'roads' | 'buildings' | 'rotation'>,
+): BuildingGeometries | null {
+    if (cell.tile === 'house') {
+        return buildHouseGeometries(cell.roads, cell.buildings, cell.rotation);
+    }
+    if (cell.tile === 'stable') {
+        return buildStableGeometries(cell.roads);
+    }
+    return null;
 }
 
 /**
@@ -107,7 +365,7 @@ export function buildHouseGeometries(
     roads: EdgeMask,
     buildings: EdgeMask,
     rotation: number,
-): HouseGeometries {
+): BuildingGeometries {
     const paired = buildings !== 0;
 
     // Facade dimensions (world units).

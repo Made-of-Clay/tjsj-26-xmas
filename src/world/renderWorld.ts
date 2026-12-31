@@ -10,7 +10,7 @@ import {
 import { cellToWorld } from './grid';
 import { hashCell } from './rng';
 import { makePropGeometry } from '../models/modelFactories';
-import { buildHouseGeometries, type HouseGeometries } from './buildingGeometry';
+import { buildBuildingGeometries, type BuildingGeometries } from './buildingGeometry';
 import { createBuildingMaterial } from './buildingTextures';
 import { buildTileGeometry } from './tileGeometry';
 import type { WorldGrid } from './types';
@@ -80,7 +80,7 @@ export function renderWorld(world: WorldGrid): Group {
     const buildingMaterial = createBuildingMaterial();
     const propMaterial = new MeshLambertMaterial({ vertexColors: true });
     const geometryCache = new Map<string, BufferGeometry>();
-    const houseCache = new Map<string, HouseGeometries>();
+    const buildingCache = new Map<string, BuildingGeometries>();
 
     for (const cell of world.cells) {
         const shade = Math.floor(hashCell(cell.x, cell.z, world.seed) * 3);
@@ -99,20 +99,29 @@ export function renderWorld(world: WorldGrid): Group {
         mesh.userData.cell = { x: cell.x, z: cell.z };
         mesh.userData.pickable = true;
 
-        if (cell.tile === 'house') {
-            // Textured facade on a simple mesh, keyed by variant (not shade).
-            const houseKey = `${cell.roads}|${cell.buildings}|${cell.rotation}`;
-            let house = houseCache.get(houseKey);
-            if (!house) {
-                house = buildHouseGeometries(cell.roads, cell.buildings, cell.rotation);
-                houseCache.set(houseKey, house);
+        if (cell.tile === 'house' || cell.tile === 'stable') {
+            // Textured building on a simple mesh, keyed by variant (not shade).
+            const buildingKey = `${cell.tile}|${cell.roads}|${cell.buildings}|${cell.rotation}`;
+            let building = buildingCache.get(buildingKey);
+            if (!building) {
+                building =
+                    buildBuildingGeometries({
+                        tile: cell.tile,
+                        roads: cell.roads,
+                        buildings: cell.buildings,
+                        rotation: cell.rotation,
+                    }) ?? undefined;
+                if (building) buildingCache.set(buildingKey, building);
             }
-            const buildingMesh = new Mesh(house.building, buildingMaterial);
-            buildingMesh.castShadow = true;
-            buildingMesh.receiveShadow = true;
-            const windowMesh = new Mesh(house.windows, buildingMaterial);
-            buildingMesh.add(windowMesh);
-            mesh.add(buildingMesh);
+            if (building) {
+                const buildingMesh = new Mesh(building.building, buildingMaterial);
+                buildingMesh.castShadow = true;
+                buildingMesh.receiveShadow = true;
+                if (building.windows) {
+                    buildingMesh.add(new Mesh(building.windows, buildingMaterial));
+                }
+                mesh.add(buildingMesh);
+            }
         }
 
         group.add(mesh);

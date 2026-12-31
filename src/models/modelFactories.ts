@@ -15,7 +15,7 @@ import { colorize, mergeParts } from '../helpers/vertexGeometry';
 import { createDonkeyRig, JOSEPH, JOSEPH_MODEL, MARY, MARY_DONKEY } from '../finale/cast';
 import { loadAvatarRig } from '../villager/avatarFigure';
 import { createToyFigure, type ToyFigureSpec } from '../villager/toyFigure';
-import { buildHouseGeometries } from '../world/buildingGeometry';
+import { buildBuildingGeometries } from '../world/buildingGeometry';
 import { createBuildingMaterial } from '../world/buildingTextures';
 import { buildTileGeometry, makeMoundGeometry, makePineGeometry } from '../world/tileGeometry';
 import type { EdgeMask, GridCell, TileType } from '../world/types';
@@ -506,9 +506,9 @@ function tileCell(spec: TileModelSpec): GridCell {
 }
 
 export interface TileGeometries {
-    /** Snow slab, roads, stable/gate — vertex-coloured. */
+    /** Snow slab, roads, stable star/gate — vertex-coloured. */
     base: BufferGeometry;
-    /** House walls/roof — atlas-textured (null for non-house tiles). */
+    /** Textured building (house or stable), null for plain tiles. */
     building: BufferGeometry | null;
     /** House window quads — pane area is emissive (null otherwise). */
     windows: BufferGeometry | null;
@@ -517,9 +517,8 @@ export interface TileGeometries {
 export function makeTileGeometries(spec: TileModelSpec): TileGeometries {
     const cell = tileCell(spec);
     const base = buildTileGeometry(cell, spec.shade ?? 0);
-    if (spec.tile !== 'house') return { base, building: null, windows: null };
-    const house = buildHouseGeometries(spec.roads, spec.buildings ?? 0, spec.rotation ?? 0);
-    return { base, building: house.building, windows: house.windows };
+    const building = buildBuildingGeometries(cell);
+    return { base, building: building?.building ?? null, windows: building?.windows ?? null };
 }
 
 export function buildTileModel(
@@ -532,13 +531,12 @@ export function buildTileModel(
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
-    if (building && windows) {
+    if (building) {
         const material = createBuildingMaterial();
         const buildingMesh = new Mesh(building, material);
         buildingMesh.castShadow = true;
         buildingMesh.receiveShadow = true;
-        const windowMesh = new Mesh(windows, material);
-        buildingMesh.add(windowMesh);
+        if (windows) buildingMesh.add(new Mesh(windows, material));
         mesh.add(buildingMesh);
     }
     return group;

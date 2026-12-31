@@ -51,8 +51,8 @@ const FINAL_OFFSETS = [SIDE_OFFSETS.joseph, SIDE_OFFSETS.maryDonkey] as const;
 const STAR = { color: '#ffe0a0', intensity: 1.8 };
 const GLOW = { color: '#ffb45e' };
 
-/** Crib sits at this local stable-space offset (before yawForDir rotation). */
-const MANGER_LOCAL = new Vector3(0, 0.16, 0.05);
+/** The baby-jesus.glb manger rests on the stable's straw bed (floor top 0.06). */
+const MANGER_LOCAL = new Vector3(0, 0.062, 0.05);
 /** Baby model's visual size once placed in the manger. */
 const MANGER_BABY_SIZE = 0.28;
 
@@ -423,7 +423,7 @@ export class Finale {
         const scaledBox = new Box3().setFromObject(this.#baby);
         const scaledCentre = scaledBox.getCenter(new Vector3());
 
-        // Place the model sitting in the crib, centered over it.
+        // Place the model sitting in the manger, centered over the straw bed.
         const localTarget = MANGER_LOCAL.clone();
         localTarget.applyAxisAngle(new Vector3(0, 1, 0), yaw);
         const worldTarget = new Vector3(centre.x, 0, centre.z).add(localTarget);

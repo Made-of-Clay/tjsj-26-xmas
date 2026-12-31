@@ -46,7 +46,12 @@ Game classes (user decision): hero / prop / background. Agent-modeling `pipeline
 > `src/models/concepts/village-orthographic.jpeg`. This supersedes the
 > "vertex colors only" rule for house tiles (camera is too distant for mesh
 > detail); window panes glow through an emissive map into the bloom pass.
-> Stable/gate remain vertex-coloured.
+> Same-day follow-up: the stable was restyled to `concepts/stable.jpeg` on the
+> same atlas (plank walls whose gaps leak lantern light, king-post truss,
+> stone bases, hay, eave straw tufts, hanging lantern). Its procedural crib
+> was removed — the manger ships inside `baby-jesus.glb`, which the finale
+> now rests on the straw bed (`MANGER_LOCAL` y 0.16 → 0.062). Gate remains
+> vertex-coloured.
 
 ## Not-a-model / code changes needed
 
